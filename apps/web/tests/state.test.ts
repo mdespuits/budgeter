@@ -1,9 +1,10 @@
 import type { ExpenseView, ExportFile, MonthView } from "@budget/core";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClient, ApiError } from "@/api/api-client";
 import { BudgetStore } from "@/state/budget-store";
 import * as edits from "@/state/commands/edit-commands";
 import { RemoveLineCommand } from "@/state/commands/structure-commands";
+import { SessionStore } from "@/state/session-store";
 import { StoreRegistry } from "@/state/store-registry";
 import { TransferStore } from "@/state/transfer-store";
 
@@ -268,5 +269,46 @@ describe("TransferStore", () => {
       error: "Can't reach the budget server.",
       replace: [P],
     });
+  });
+});
+
+describe("SessionStore", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const answer = (status: number, body: object | null) =>
+    vi.stubGlobal("fetch", async () => new Response(body && JSON.stringify(body), { status }));
+
+  it("asks for the password when the server requires it, and when a session ends", async () => {
+    const api = new ApiClient();
+    const session = new SessionStore(api);
+    answer(200, { needsSignIn: true, signedIn: false });
+    await session.check();
+    expect(session.snapshot().status).toBe("signed-out");
+    answer(401, { message: "That password is not right." });
+    await session.signIn("x");
+    expect(session.snapshot()).toMatchObject({
+      status: "signed-out",
+      error: "That password is not right.",
+      busy: false,
+    });
+    answer(204, null);
+    await session.signIn("y");
+    expect(session.snapshot().status).toBe("signed-in");
+    answer(401, { message: "Sign in to continue." });
+    await expect(api.months()).rejects.toThrow("Sign in");
+    expect(session.snapshot().status).toBe("signed-out");
+  });
+
+  it("goes straight in when there is no password", async () => {
+    const session = new SessionStore(new ApiClient());
+    answer(200, { needsSignIn: false, signedIn: true });
+    await session.check();
+    expect(session.snapshot()).toMatchObject({ status: "signed-in", canSignOut: false });
+  });
+
+  it("does not show the app when the server can't be reached", async () => {
+    const session = new SessionStore(new ApiClient());
+    answer(500, {});
+    await session.check();
+    expect(session.snapshot().status).toBe("failed");
   });
 });

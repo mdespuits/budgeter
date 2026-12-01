@@ -7,7 +7,7 @@ A monthly budget in dollars and pesos. Each month stands alone, with its own exc
 - Copy a month into the next one: everything comes along except actuals.
 - The dashboard shows the month's totals, categories, overspending and a 12-month trend.
 
-It runs on your machine only. There is no login, so don't expose it to a network.
+On your machine it has no login, so don't expose it to a network. Hosted, it needs a password.
 
 ## Run it with Docker
 
@@ -16,6 +16,18 @@ docker compose up --build -d
 ```
 
 Open http://localhost:3001. Data is in the `budget_data` volume. `docker compose down` keeps it, and `docker compose down -v` deletes it.
+
+## Host it on Vercel with Turso
+
+Vercel builds the `Dockerfile`. Set these in the project's environment variables, for **Production** only, marked sensitive:
+
+| Variable             | Value                                                      |
+| -------------------- | ---------------------------------------------------------- |
+| `TURSO_DATABASE_URL` | From Turso, `libsql://…`                                   |
+| `TURSO_AUTH_TOKEN`   | From Turso                                                 |
+| `BUDGET_PASSWORD`    | 16+ characters, from a password manager, used nowhere else |
+
+The app won't start without all three. Changing the password signs everyone out. Tables are created on the first start. Move data in with **Data → Export** on one copy and **Import** on the other.
 
 ## Develop
 

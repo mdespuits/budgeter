@@ -10,7 +10,3 @@ catalog:
 
 onlyBuiltDependencies:
   - "@swc/core"
-
-# Ships prebuilt binaries; compiling it would need Python and a C++ toolchain.
-ignoredBuiltDependencies:
-  - better-sqlite3

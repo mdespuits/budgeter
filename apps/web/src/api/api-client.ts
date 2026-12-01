@@ -10,6 +10,7 @@ import type {
   MonthListItem,
   MonthSummaryView,
   MonthView,
+  SessionView,
   UpdateCategory,
   UpdateExpense,
   UpdateIncome,
@@ -27,6 +28,21 @@ export class ApiError extends Error {
 /** The only class that talks to the server. */
 export class ApiClient {
   constructor(private readonly base = "/api") {}
+
+  /** Called when the server says nobody is signed in. */
+  onUnauthorized: () => void = () => {};
+
+  session(): Promise<SessionView> {
+    return this.send("GET", "/session");
+  }
+
+  signIn(password: string): Promise<void> {
+    return this.send("POST", "/session", { password });
+  }
+
+  signOut(): Promise<void> {
+    return this.send("DELETE", "/session");
+  }
 
   months(): Promise<MonthListItem[]> {
     return this.send("GET", "/months");
@@ -105,6 +121,7 @@ export class ApiClient {
       throw new ApiError(0, "Can't reach the budget server.");
     }
     const data = response.status === 204 ? undefined : await response.json().catch(() => null);
+    if (response.status === 401 && path !== "/session") this.onUnauthorized();
     if (!response.ok) {
       throw new ApiError(response.status, data?.message ?? "Something went wrong on the server.");
     }

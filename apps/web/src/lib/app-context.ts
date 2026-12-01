@@ -1,6 +1,7 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { Observable } from "@/state/observable";
 import type { Preferences } from "@/state/preferences";
+import type { SessionStore } from "@/state/session-store";
 import type { StoreRegistry } from "@/state/store-registry";
 import type { TransferStore } from "@/state/transfer-store";
 
@@ -8,6 +9,7 @@ export interface AppServices {
   stores: StoreRegistry;
   preferences: Preferences;
   transfer: TransferStore;
+  session: SessionStore;
 }
 
 export const AppContext = createContext<AppServices | null>(null);

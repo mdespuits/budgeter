@@ -2,12 +2,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exportFileSchema, type MonthView } from "@budget/core";
-import { MikroORM } from "@mikro-orm/sqlite";
+import { LockWaitTimeoutException } from "@mikro-orm/core";
+import { MikroORM } from "@mikro-orm/libsql";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { OpenAccess } from "../src/access/access-policy.js";
 import { AppModule } from "../src/app.module.js";
+import { MikroOrmMonthRepository } from "../src/budget/infrastructure/mikro-orm-month-repository.js";
 
 let app: NestExpressApplication;
 let dir: string;
@@ -24,7 +27,9 @@ afterEach(async () => {
 
 async function start() {
   const module = await Test.createTestingModule({
-    imports: [AppModule.create({ dbPath: join(dir, "test.db") })],
+    imports: [
+      AppModule.create({ database: { path: join(dir, "test.db") }, access: new OpenAccess() }),
+    ],
   }).compile();
   app = module.createNestApplication<NestExpressApplication>({ logger: false });
   AppModule.configure(app);
@@ -390,5 +395,34 @@ describe("export and import", () => {
       .set("Host", "localhost")
       .set("Origin", "https://example.com");
     expect(res.status).toBe(403);
+  });
+});
+
+describe("saving at the same time as another instance", () => {
+  const locked = () => new LockWaitTimeoutException(new Error("database is locked"));
+  function repository(failures: Error[]) {
+    let runs = 0;
+    const fork = () => ({
+      transactional: async (work: (em: unknown) => Promise<string>) => {
+        runs++;
+        const failure = failures.shift();
+        if (failure) throw failure;
+        return work({});
+      },
+    });
+    const months = new MikroOrmMonthRepository({ fork } as never);
+    return { run: () => months.transaction(async () => "saved"), runs: () => runs };
+  }
+
+  it("starts over when the database is locked", async () => {
+    const { run, runs } = repository([locked(), locked()]);
+    expect([await run(), runs()]).toEqual(["saved", 3]);
+  });
+
+  it("gives up in the end, and at once for anything else", async () => {
+    await expect(repository(Array.from({ length: 8 }, locked)).run()).rejects.toThrow("locked");
+    const other = repository([new Error("broken")]);
+    await expect(other.run()).rejects.toThrow("broken");
+    expect(other.runs()).toBe(1);
   });
 });

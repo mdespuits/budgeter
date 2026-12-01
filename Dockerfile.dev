@@ -2,6 +2,7 @@
 # macOS native binaries never mix.
 FROM node:24-bookworm-slim
 RUN npm install -g pnpm@10.29.3
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 ENV CI=true
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./

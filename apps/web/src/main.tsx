@@ -1,12 +1,14 @@
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import { ApiClient } from "@/api/api-client";
+import { SignInGate } from "@/components/sign-in";
 import { Shell } from "@/components/shell";
 import { AppContext } from "@/lib/app-context";
 import { BudgetPage } from "@/pages/budget-page";
 import { DashboardPage } from "@/pages/dashboard-page";
 import { DataPage } from "@/pages/data-page";
 import { Preferences } from "@/state/preferences";
+import { SessionStore } from "@/state/session-store";
 import { StoreRegistry } from "@/state/store-registry";
 import { TransferStore } from "@/state/transfer-store";
 import "./index.css";
@@ -15,6 +17,7 @@ const api = new ApiClient();
 const stores = new StoreRegistry(api);
 const services = {
   stores,
+  session: new SessionStore(api),
   transfer: new TransferStore(api, stores),
   preferences: new Preferences(),
 };
@@ -33,6 +36,8 @@ const router = createBrowserRouter([
 
 createRoot(document.getElementById("root")!).render(
   <AppContext value={services}>
-    <RouterProvider router={router} />
+    <SignInGate>
+      <RouterProvider router={router} />
+    </SignInGate>
   </AppContext>,
 );

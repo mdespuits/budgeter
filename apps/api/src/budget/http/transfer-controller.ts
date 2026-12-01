@@ -6,7 +6,7 @@ import {
   type ImportResult,
   importRequestSchema,
 } from "@budget/core";
-import { Body, Controller, Get, Header, HttpCode, Post } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Post } from "@nestjs/common";
 import { TransferService } from "../application/transfer-service.js";
 import { FilePipe } from "./zod-pipe.js";
 
@@ -15,7 +15,6 @@ export class TransferController {
   constructor(private readonly transfer: TransferService) {}
 
   @Get("export")
-  @Header("Cache-Control", "no-store")
   export(): Promise<ExportFile> {
     return this.transfer.export();
   }

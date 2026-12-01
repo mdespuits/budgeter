@@ -1,8 +1,8 @@
 # Budget
 
-A YNAB-style monthly budget in USD and MXN. NestJS + MikroORM + SQLite API, React + shadcn/ui front end, pnpm workspace. Node 24, TypeScript 6.0 (required by the Nest CLI).
+A YNAB-style monthly budget in USD and MXN. NestJS + MikroORM + libSQL API (a local SQLite file, or Turso when hosted), React + shadcn/ui front end, pnpm workspace. Node 24, TypeScript 6.0 (required by the Nest CLI).
 
-This holds personal financial data. Never commit a database or real figures. Keep the API bound to `127.0.0.1`: it has no login.
+This holds personal financial data. Never commit a database, an export or real figures. Without `BUDGET_PASSWORD` the API has no login, so keep it bound to `127.0.0.1`. `Settings` refuses Turso or Vercel without a password: never weaken that. Every new route needs sign-in unless marked `@Public()`; add it to the list in `access.test.ts`.
 
 ## Commands
 
@@ -24,7 +24,7 @@ This holds personal financial data. Never commit a database or real figures. Kee
 | Composite                        | `BudgetNode`: `Month` → `Category` → `Expense`               |
 | Facade                           | `BudgetService`, `DashboardService`, `TransferService`       |
 | Adapter                          | `MikroOrmMonthRepository` behind `MonthRepository`           |
-| Strategy                         | `CurrencyConverter` and its three subclasses                 |
+| Strategy                         | `CurrencyConverter` (three), `AccessPolicy` (open, password) |
 | Command                          | `apps/web/src/state/commands`                                |
 | Observer                         | `Observable`, `BudgetStore`, `DashboardStore`, `Preferences` |
 | Memento                          | `snapshot()` / `Month.restore`, the export format            |
@@ -51,5 +51,6 @@ Planned for transaction import: an Adapter per bank format, Template Method for 
 
 - Relations in entities are typed `Rel<T>`, in constructors too. Otherwise decorator metadata makes circular ES module imports crash at startup.
 - Migrations are hand-listed in `migrations/index.ts`. A test fails if they don't match the entities.
-- `better-sqlite3` ships prebuilt binaries, so pnpm must not build it (`ignoredBuiltDependencies`).
+- Vercel builds the root `Dockerfile` and runs several instances: keep no state in memory or on disk. Request bodies over 4.5 MB fail there.
+- Remote Turso rejects `pragma journal_mode`, and ends slow transactions after about 5 seconds.
 - Chart colors were checked for color-blind separation. Recheck them if they change.

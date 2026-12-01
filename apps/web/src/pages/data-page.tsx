@@ -1,6 +1,6 @@
 import { type ImportPreview, type ImportResult, Period } from "@budget/core";
 import { Download, Upload } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Confirm } from "@/components/confirm";
 import { ErrorBanner } from "@/components/error-banner";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useApp, useObservable } from "@/lib/app-context";
 
 export function DataPage() {
-  const { transfer } = useApp();
+  const { transfer, stores, session } = useApp();
+  const { canSignOut } = useObservable(session);
+  const [signOutFailed, setSignOutFailed] = useState(false);
   const { busy, error, preview, replace, result } = useObservable(transfer);
   const picker = useRef<HTMLInputElement>(null);
   useEffect(() => () => transfer.reset(), [transfer]);
@@ -58,6 +60,26 @@ export function DataPage() {
           {result && <Outcome result={result} />}
         </CardContent>
       </Card>
+      {canSignOut && (
+        <div className="grid justify-items-start gap-2">
+          <Button
+            variant="outline"
+            onClick={async () => {
+              await stores.settled();
+              // A full reload drops everything this page was holding.
+              if (await session.signOut()) location.assign("/");
+              else setSignOutFailed(true);
+            }}
+          >
+            Sign out
+          </Button>
+          {signOutFailed && (
+            <p role="alert" className="text-sm text-destructive">
+              Couldn't sign out. Try again.
+            </p>
+          )}
+        </div>
+      )}
     </>
   );
 }

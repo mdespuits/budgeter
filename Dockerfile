@@ -13,6 +13,8 @@ COPY . .
 RUN pnpm build
 
 FROM base AS runtime
+# libSQL checks certificates against the system list, which the slim image lacks.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN pnpm install --frozen-lockfile --prod --filter @budget/api...
 COPY --from=build /app/packages/core/dist packages/core/dist
 COPY --from=build /app/apps/api/dist apps/api/dist

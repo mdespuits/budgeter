@@ -1,5 +1,5 @@
 import { type Currency, ExchangeRate, Money, Period } from "@budget/core";
-import { MikroORM } from "@mikro-orm/sqlite";
+import { MikroORM } from "@mikro-orm/libsql";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ConflictError } from "../src/budget/domain/errors.js";
 import { Month } from "../src/budget/domain/month.js";
@@ -7,7 +7,7 @@ import { OrmConfig } from "../src/budget/infrastructure/orm.config.js";
 
 // Entities need their mapping loaded. Nothing here opens a database.
 beforeAll(() => {
-  new MikroORM(OrmConfig.create(":memory:"));
+  new MikroORM(OrmConfig.create({ path: ":memory:" }));
 });
 
 const usd = (minor: number) => Money.of(minor, "USD");

@@ -40,20 +40,25 @@ export class TransferService {
   import({ file, replace }: ImportRequest): Promise<ImportResult> {
     return this.months.transaction(async (months) => {
       const result: ImportResult = { added: [], replaced: [], kept: [] };
+      const restored: Month[] = [];
+      // Asked once: a query per month is slow against a remote database.
+      const here = new Set((await months.periods()).map(String));
       for (const snapshot of file.months) {
-        const existing = await months.find(Period.parse(snapshot.period));
+        const existing = here.has(snapshot.period);
         if (existing && !replace.includes(snapshot.period)) {
           result.kept.push(snapshot.period);
           continue;
         }
         if (existing) {
-          months.remove(existing);
-          // Deletes the old month before the new one claims its period.
-          await months.flush();
+          const old = await months.find(Period.parse(snapshot.period));
+          if (old) months.remove(old);
         }
-        months.add(Month.restore(snapshot));
+        restored.push(Month.restore(snapshot));
         (existing ? result.replaced : result.added).push(snapshot.period);
       }
+      // Deletes the old months before the new ones claim their periods.
+      await months.flush();
+      for (const month of restored) months.add(month);
       await months.flush();
       return result;
     });

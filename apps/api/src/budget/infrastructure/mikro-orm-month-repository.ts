@@ -1,5 +1,7 @@
+import { setTimeout } from "node:timers/promises";
 import type { Period } from "@budget/core";
-import { EntityManager } from "@mikro-orm/sqlite";
+import { LockWaitTimeoutException } from "@mikro-orm/core";
+import { EntityManager } from "@mikro-orm/libsql";
 import { Injectable } from "@nestjs/common";
 import { Month } from "../domain/month.js";
 import { MonthRepository } from "../domain/month-repository.js";
@@ -11,9 +13,17 @@ export class MikroOrmMonthRepository extends MonthRepository {
     super();
   }
 
-  transaction<T>(work: (months: MonthRepository) => Promise<T>): Promise<T> {
-    // A fresh fork, so no entity state is shared between requests.
-    return this.em.fork().transactional((em) => work(new MikroOrmMonthRepository(em)));
+  async transaction<T>(work: (months: MonthRepository) => Promise<T>): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        // A fresh fork, so no entity state is shared between requests or attempts.
+        return await this.em.fork().transactional((em) => work(new MikroOrmMonthRepository(em)));
+      } catch (error) {
+        // Another server instance was saving. Nothing was written, so start over.
+        if (!(error instanceof LockWaitTimeoutException) || attempt === 8) throw error;
+        await setTimeout(Math.random() * 50 * attempt);
+      }
+    }
   }
 
   find(period: Period): Promise<Month | null> {
