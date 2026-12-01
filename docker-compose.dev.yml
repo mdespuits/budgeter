@@ -1,0 +1,26 @@
+name: budget-dev
+
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    environment:
+      DB_PATH: /data/budget.db
+      WEB_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:5180:5180"
+    volumes:
+      - .:/app
+      - data:/data
+      - root_modules:/app/node_modules
+      - core_modules:/app/packages/core/node_modules
+      - api_modules:/app/apps/api/node_modules
+      - web_modules:/app/apps/web/node_modules
+
+volumes:
+  data:
+  root_modules:
+  core_modules:
+  api_modules:
+  web_modules:

@@ -1,0 +1,63 @@
+import type { Currency } from "../money/currency.js";
+
+/** The same total in each currency, in minor units. */
+export type InBoth = Record<Currency, number>;
+
+export interface TotalsView {
+  assigned: InBoth;
+  actual: InBoth;
+  available: InBoth;
+}
+
+export interface IncomeView {
+  id: number;
+  name: string;
+  /** USD cents. */
+  expected: number;
+  position: number;
+}
+
+export interface ExpenseView {
+  id: number;
+  key: string;
+  name: string;
+  currency: Currency;
+  /** Minor units of the expense's own currency. */
+  assigned: number;
+  actual: number;
+  available: number;
+  position: number;
+  totals: TotalsView;
+}
+
+export interface CategoryView {
+  id: number;
+  key: string;
+  name: string;
+  position: number;
+  expenses: ExpenseView[];
+  totals: TotalsView;
+}
+
+export interface MonthTotalsView extends TotalsView {
+  income: InBoth;
+  leftToAssign: InBoth;
+}
+
+export interface MonthView {
+  period: string;
+  /** Pesos per dollar × 10,000. */
+  rate: number;
+  incomes: IncomeView[];
+  categories: CategoryView[];
+  totals: MonthTotalsView;
+}
+
+export interface MonthListItem {
+  period: string;
+}
+
+export interface MonthSummaryView {
+  period: string;
+  totals: MonthTotalsView;
+}

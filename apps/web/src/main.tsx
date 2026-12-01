@@ -1,0 +1,38 @@
+import { createRoot } from "react-dom/client";
+import { createBrowserRouter, RouterProvider } from "react-router";
+import { ApiClient } from "@/api/api-client";
+import { Shell } from "@/components/shell";
+import { AppContext } from "@/lib/app-context";
+import { BudgetPage } from "@/pages/budget-page";
+import { DashboardPage } from "@/pages/dashboard-page";
+import { DataPage } from "@/pages/data-page";
+import { Preferences } from "@/state/preferences";
+import { StoreRegistry } from "@/state/store-registry";
+import { TransferStore } from "@/state/transfer-store";
+import "./index.css";
+
+const api = new ApiClient();
+const stores = new StoreRegistry(api);
+const services = {
+  stores,
+  transfer: new TransferStore(api, stores),
+  preferences: new Preferences(),
+};
+
+const router = createBrowserRouter([
+  {
+    element: <Shell />,
+    children: [
+      { index: true, element: <DashboardPage /> },
+      { path: "budget/:period", element: <BudgetPage /> },
+      { path: "data", element: <DataPage /> },
+      { path: "*", element: <p>There is nothing at this address.</p> },
+    ],
+  },
+]);
+
+createRoot(document.getElementById("root")!).render(
+  <AppContext value={services}>
+    <RouterProvider router={router} />
+  </AppContext>,
+);

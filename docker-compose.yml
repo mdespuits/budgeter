@@ -1,0 +1,14 @@
+name: budget
+
+services:
+  budget:
+    build: .
+    restart: unless-stopped
+    ports:
+      # This machine only. There is no login, so do not open this up.
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - data:/data
+
+volumes:
+  data:

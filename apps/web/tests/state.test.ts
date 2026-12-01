@@ -1,0 +1,272 @@
+import type { ExpenseView, ExportFile, MonthView } from "@budget/core";
+import { describe, expect, it, vi } from "vitest";
+import { ApiClient, ApiError } from "@/api/api-client";
+import { BudgetStore } from "@/state/budget-store";
+import * as edits from "@/state/commands/edit-commands";
+import { RemoveLineCommand } from "@/state/commands/structure-commands";
+import { StoreRegistry } from "@/state/store-registry";
+import { TransferStore } from "@/state/transfer-store";
+
+const P = "2026-12";
+const both = { USD: 0, MXN: 0 };
+const totals = { assigned: both, actual: both, available: both };
+
+function sample(): MonthView {
+  return {
+    period: P,
+    rate: 200_000,
+    incomes: [{ id: 1, name: "Pay", expected: 100, position: 0 }],
+    categories: [
+      {
+        id: 2,
+        key: "c",
+        name: "Home",
+        position: 0,
+        totals,
+        expenses: [
+          {
+            id: 3,
+            key: "e",
+            name: "Rent",
+            currency: "USD",
+            assigned: 10,
+            actual: 5,
+            available: 5,
+            position: 0,
+            totals,
+          },
+        ],
+      },
+    ],
+    totals: { ...totals, income: both, leftToAssign: both },
+  };
+}
+
+/** A server holding one month, whose next answers can be delayed or refused. */
+class FakeApi extends ApiClient {
+  month_ = sample();
+  log: unknown[] = [];
+  failNext = false;
+  gate: Promise<void> = Promise.resolve();
+
+  override month = async () => this.month_;
+  override update: ApiClient["update"] = async (_period, kind, id, body) => {
+    await this.gate;
+    this.log.push([kind, id, body]);
+    if (this.failNext) {
+      this.failNext = false;
+      throw new ApiError(400, "Refused");
+    }
+    const patch = <T extends { id: number }>(line: T): T =>
+      line.id === id ? { ...line, ...body } : line;
+    this.month_ = {
+      ...this.month_,
+      incomes: this.month_.incomes.map(patch),
+      categories: this.month_.categories.map((c) => ({
+        ...patch(c),
+        expenses: c.expenses.map(patch),
+      })),
+    };
+    return this.month_;
+  };
+  override changeRate = async (_p: string, rate: number) => {
+    this.month_ = { ...this.month_, rate };
+    return this.month_;
+  };
+  override remove: ApiClient["remove"] = async () => this.month_;
+}
+
+async function setup() {
+  const api = new FakeApi();
+  const store = new BudgetStore(P, api);
+  await store.load();
+  return { api, store, rent: () => rentOf(store.snapshot().month!) };
+}
+const rentOf = (month: MonthView): ExpenseView => month.categories[0]!.expenses[0]!;
+
+describe("commands", () => {
+  const month = sample();
+  const category = month.categories[0]!;
+  const rent = category.expenses[0]!;
+  const income = month.incomes[0]!;
+  it.each([
+    ["assign", new edits.AssignAmountCommand(P, rent, 99)],
+    ["actual", new edits.RecordActualCommand(P, rent, 99)],
+    ["currency", new edits.ChangeCurrencyCommand(P, rent, "MXN")],
+    ["expect", new edits.ExpectIncomeCommand(P, income, 99)],
+    ["rename income", new edits.RenameCommand(P, "incomes", income, "New")],
+    ["rename category", new edits.RenameCommand(P, "categories", category, "New")],
+    ["rename expense", new edits.RenameCommand(P, "expenses", rent, "New")],
+    ["move", new edits.MoveCommand(P, "expenses", rent, 4)],
+    ["rate", new edits.ChangeRateCommand(P, 200_000, 180_000)],
+  ])("%s executes and undoes", async (kind, command) => {
+    const api = new FakeApi();
+    const changed = await command.execute(api);
+    expect(changed).not.toEqual(month);
+    if (kind !== "move") expect(command.preview(month)).toEqual(changed);
+    expect(await command.undo(api)).toEqual(month);
+    expect(command.previewUndo(command.preview(month))).toEqual(month);
+  });
+});
+
+describe("BudgetStore", () => {
+  it("shows an edit at once and notifies observers until they leave", async () => {
+    const { store, rent } = await setup();
+    const listener = vi.fn();
+    const leave = store.subscribe(listener);
+    const saved = store.run(new edits.AssignAmountCommand(P, rent(), 50));
+    expect(rent().assigned).toBe(50);
+    expect(store.snapshot().saving).toBe(true);
+    expect(await saved).toBe(true);
+    expect(store.snapshot().saving).toBe(false);
+    expect(listener).toHaveBeenCalled();
+    leave();
+    listener.mockClear();
+    await store.run(new edits.AssignAmountCommand(P, rent(), 51));
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("rolls back a refused edit and says why, keeping later ones", async () => {
+    const { api, store, rent } = await setup();
+    api.failNext = true;
+    const first = store.run(new edits.AssignAmountCommand(P, rent(), 50));
+    const second = store.run(new edits.RecordActualCommand(P, rent(), 7));
+    expect(await first).toBe(false);
+    expect(store.snapshot().error).toBe("Refused");
+    expect([rent().assigned, rent().actual]).toEqual([10, 7]);
+    expect(await second).toBe(true);
+    expect([rent().assigned, rent().actual]).toEqual([10, 7]);
+  });
+
+  it("sends edits one at a time, in order", async () => {
+    const { api, store, rent } = await setup();
+    let open = () => {};
+    api.gate = new Promise((resolve) => (open = resolve));
+    const runs = [1, 2, 3].map((n) => store.run(new edits.AssignAmountCommand(P, rent(), n)));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(api.log).toEqual([]);
+    expect(rent().assigned).toBe(3);
+    open();
+    await Promise.all(runs);
+    expect(api.log).toEqual([1, 2, 3].map((n) => ["expenses", 3, { assigned: n }]));
+    expect(rent().assigned).toBe(3);
+  });
+
+  it("undoes the latest edit, newest first", async () => {
+    const { store, rent } = await setup();
+    await store.run(new edits.AssignAmountCommand(P, rent(), 50));
+    await store.run(new edits.AssignAmountCommand(P, rent(), 60));
+    await store.undo();
+    expect(rent().assigned).toBe(50);
+    await store.undo();
+    expect(rent().assigned).toBe(10);
+    expect(store.snapshot().canUndo).toBe(false);
+    expect(await store.undo()).toBe(false);
+  });
+
+  it("forgets undo after a deletion, and after a failed edit has nothing to undo", async () => {
+    const { api, store, rent } = await setup();
+    api.failNext = true;
+    await store.run(new edits.AssignAmountCommand(P, rent(), 50));
+    expect(store.snapshot().canUndo).toBe(false);
+    await store.run(new edits.AssignAmountCommand(P, rent(), 50));
+    expect(store.snapshot().canUndo).toBe(true);
+    await store.run(new RemoveLineCommand(P, "incomes", 1));
+    expect(store.snapshot().canUndo).toBe(false);
+  });
+
+  it("tells a missing month from a server that can't be reached", async () => {
+    const api = new FakeApi();
+    api.month = async () => {
+      throw new ApiError(404, "none");
+    };
+    const store = new BudgetStore(P, api);
+    await store.load();
+    expect(store.snapshot().status).toBe("missing");
+    api.month = async () => {
+      throw new ApiError(0, "down");
+    };
+    const other = new BudgetStore(P, api);
+    await other.load();
+    expect(other.snapshot()).toMatchObject({ status: "failed", error: "down" });
+  });
+});
+
+describe("TransferStore", () => {
+  const file: ExportFile = {
+    format: "budget-export",
+    version: 1,
+    exportedAt: "2026-12-01T10:20:30.000Z",
+    months: [],
+  };
+  function setup() {
+    const api = new FakeApi();
+    const stores = new StoreRegistry(api);
+    const save = vi.fn();
+    api.exportAll = vi.fn(async () => file);
+    api.previewImport = vi.fn(async () => ({ added: [], existing: [P] }));
+    api.importFile = vi.fn(async () => ({ added: [], replaced: [P], kept: [] }));
+    return { api, stores, save, transfer: new TransferStore(api, stores, save) };
+  }
+  const blob = new Blob([JSON.stringify(file)]);
+
+  it("waits for edits being saved before exporting", async () => {
+    const { api, stores, save, transfer } = setup();
+    let open = () => {};
+    api.gate = new Promise((resolve) => (open = resolve));
+    const store = stores.budget(P);
+    await store.load();
+    const edit = store.run(new RemoveLineCommand(P, "expenses", 3));
+    api.remove = async () => {
+      await api.gate;
+      return api.month_;
+    };
+    const exporting = transfer.export();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(api.exportAll).not.toHaveBeenCalled();
+    open();
+    await Promise.all([edit, exporting]);
+    expect(save).toHaveBeenCalledWith("budget-export-2026-12-01T102030.json", expect.any(String));
+    expect(JSON.parse(save.mock.calls[0]![1])).toEqual(file);
+  });
+
+  it("replaces nothing unless chosen, and forgets old months after importing", async () => {
+    const { api, stores, transfer } = setup();
+    const before = stores.budget(P);
+    await transfer.choose(blob);
+    expect(transfer.snapshot()).toMatchObject({ preview: { existing: [P] }, replace: [] });
+    expect(api.importFile).not.toHaveBeenCalled();
+    transfer.setReplace(P, true);
+    await transfer.import();
+    expect(api.importFile).toHaveBeenCalledWith({ file, replace: [P] });
+    expect(stores.budget(P)).not.toBe(before);
+    expect(transfer.snapshot()).toMatchObject({ preview: null, result: { replaced: [P] } });
+  });
+
+  it("reports a file that is not JSON, and forgets the file chosen before it", async () => {
+    const { api, transfer } = setup();
+    await transfer.choose(blob);
+    await transfer.choose(new Blob(["nope"]));
+    expect(transfer.snapshot()).toMatchObject({
+      error: "This is not a budget export.",
+      preview: null,
+      busy: false,
+    });
+    await transfer.import();
+    expect(api.importFile).not.toHaveBeenCalled();
+  });
+
+  it("keeps the choices when an import fails, so it can be tried again", async () => {
+    const { api, transfer } = setup();
+    await transfer.choose(blob);
+    transfer.setReplace(P, true);
+    api.importFile = async () => {
+      throw new ApiError(0, "Can't reach the budget server.");
+    };
+    await transfer.import();
+    expect(transfer.snapshot()).toMatchObject({
+      error: "Can't reach the budget server.",
+      replace: [P],
+    });
+  });
+});

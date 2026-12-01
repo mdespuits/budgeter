@@ -1,0 +1,13 @@
+# Source is bind-mounted. node_modules live in named volumes, so Linux and
+# macOS native binaries never mix.
+FROM node:24-bookworm-slim
+RUN npm install -g pnpm@10.29.3
+ENV CI=true
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/core/package.json packages/core/
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+RUN pnpm install --frozen-lockfile
+COPY . .
+CMD ["pnpm", "dev"]

@@ -1,0 +1,105 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/plus-jakarta-sans";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Every color in components comes from these variables. */
+:root {
+  color-scheme: light;
+  --radius: 0.625rem;
+  --background: oklch(0.975 0.003 260);
+  --foreground: oklch(0.2 0.01 260);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.01 260);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0.01 260);
+  --primary: oklch(0.48 0.15 258);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.95 0.005 260);
+  --secondary-foreground: oklch(0.25 0.01 260);
+  --muted: oklch(0.95 0.005 260);
+  --muted-foreground: oklch(0.48 0.015 260);
+  --accent: oklch(0.94 0.01 260);
+  --accent-foreground: oklch(0.2 0.01 260);
+  --destructive: oklch(0.53 0.2 27);
+  --positive: oklch(0.47 0.12 155);
+  --border: oklch(0.9 0.006 260);
+  --input: oklch(0.87 0.008 260);
+  --ring: oklch(0.55 0.15 258);
+  --chart-assigned: #2a78d6;
+  --chart-actual: #eb6834;
+  --chart-income: #1baf7a;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.165 0.005 270);
+  --foreground: oklch(0.95 0.003 260);
+  --card: #1c1c1f;
+  --card-foreground: oklch(0.95 0.003 260);
+  --popover: oklch(0.24 0.006 270);
+  --popover-foreground: oklch(0.95 0.003 260);
+  --primary: oklch(0.73 0.12 255);
+  --primary-foreground: oklch(0.18 0.03 260);
+  --secondary: oklch(0.27 0.006 270);
+  --secondary-foreground: oklch(0.95 0.003 260);
+  --muted: oklch(0.27 0.006 270);
+  --muted-foreground: oklch(0.72 0.01 265);
+  --accent: oklch(0.3 0.01 270);
+  --accent-foreground: oklch(0.95 0.003 260);
+  --destructive: oklch(0.71 0.17 24);
+  --positive: oklch(0.77 0.14 155);
+  --border: oklch(0.31 0.006 270);
+  --input: oklch(0.36 0.008 270);
+  --ring: oklch(0.68 0.12 255);
+  --chart-assigned: #3987e5;
+  --chart-actual: #d95926;
+  --chart-income: #199e70;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-positive: var(--positive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-assigned: var(--chart-assigned);
+  --color-chart-actual: var(--chart-actual);
+  --color-chart-income: var(--chart-income);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading tracking-tight;
+  }
+}

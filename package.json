@@ -1,0 +1,22 @@
+{
+  "name": "budget",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @budget/core build && pnpm -r --parallel --stream dev",
+    "build": "pnpm -r build",
+    "test": "pnpm --filter @budget/core build && pnpm -r test",
+    "check": "oxfmt --check . && oxlint --deny-warnings . && pnpm --filter @budget/core build && pnpm -r typecheck",
+    "fmt": "oxfmt ."
+  },
+  "devDependencies": {
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@10.29.3"
+}

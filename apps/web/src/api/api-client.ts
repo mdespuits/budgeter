@@ -1,0 +1,115 @@
+import type {
+  CreateCategory,
+  CreateExpense,
+  CreateIncome,
+  CreateMonth,
+  ExportFile,
+  ImportPreview,
+  ImportRequest,
+  ImportResult,
+  MonthListItem,
+  MonthSummaryView,
+  MonthView,
+  UpdateCategory,
+  UpdateExpense,
+  UpdateIncome,
+} from "@budget/core";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** The only class that talks to the server. */
+export class ApiClient {
+  constructor(private readonly base = "/api") {}
+
+  months(): Promise<MonthListItem[]> {
+    return this.send("GET", "/months");
+  }
+
+  month(period: string): Promise<MonthView> {
+    return this.send("GET", `/months/${period}`);
+  }
+
+  createMonth(body: CreateMonth): Promise<MonthView> {
+    return this.send("POST", "/months", body);
+  }
+
+  changeRate(period: string, rate: number): Promise<MonthView> {
+    return this.send("PATCH", `/months/${period}`, { rate });
+  }
+
+  deleteMonth(period: string): Promise<void> {
+    return this.send("DELETE", `/months/${period}`);
+  }
+
+  copyToNext(period: string): Promise<MonthView> {
+    return this.send("POST", `/months/${period}/copy`);
+  }
+
+  addIncome(period: string, body: CreateIncome): Promise<MonthView> {
+    return this.send("POST", `/months/${period}/incomes`, body);
+  }
+
+  addCategory(period: string, body: CreateCategory): Promise<MonthView> {
+    return this.send("POST", `/months/${period}/categories`, body);
+  }
+
+  addExpense(period: string, categoryId: number, body: CreateExpense): Promise<MonthView> {
+    return this.send("POST", `/months/${period}/categories/${categoryId}/expenses`, body);
+  }
+
+  update(
+    period: string,
+    kind: LineKind,
+    id: number,
+    body: UpdateIncome | UpdateCategory | UpdateExpense,
+  ): Promise<MonthView> {
+    return this.send("PATCH", `/months/${period}/${kind}/${id}`, body);
+  }
+
+  remove(period: string, kind: LineKind, id: number): Promise<MonthView> {
+    return this.send("DELETE", `/months/${period}/${kind}/${id}`);
+  }
+
+  summary(from: string, to: string): Promise<MonthSummaryView[]> {
+    return this.send("GET", `/summary?from=${from}&to=${to}`);
+  }
+
+  exportAll(): Promise<ExportFile> {
+    return this.send("GET", "/export");
+  }
+
+  previewImport(file: ExportFile): Promise<ImportPreview> {
+    return this.send("POST", "/import/preview", file);
+  }
+
+  importFile(body: ImportRequest): Promise<ImportResult> {
+    return this.send("POST", "/import", body);
+  }
+
+  private async send<T>(method: string, path: string, body?: object): Promise<T> {
+    let response: Response;
+    try {
+      response = await fetch(this.base + path, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch {
+      throw new ApiError(0, "Can't reach the budget server.");
+    }
+    const data = response.status === 204 ? undefined : await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new ApiError(response.status, data?.message ?? "Something went wrong on the server.");
+    }
+    return data as T;
+  }
+}
+
+export type LineKind = "incomes" | "categories" | "expenses";

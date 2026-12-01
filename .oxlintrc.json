@@ -1,0 +1,4 @@
+{
+  "plugins": ["typescript", "react", "unicorn", "oxc", "import"],
+  "ignorePatterns": ["**/dist/**", "apps/web/src/components/ui/**"]
+}
