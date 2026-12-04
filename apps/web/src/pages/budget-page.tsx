@@ -1,5 +1,5 @@
 import { ExchangeRate, type MonthView, Period } from "@budget/core";
-import { CopyPlus, Trash2, Undo2 } from "lucide-react";
+import { CopyPlus, Info, Trash2, Undo2 } from "lucide-react";
 import { useEffect } from "react";
 import { useNavigate, useParams } from "react-router";
 import { AddLine } from "@/components/add-line";
@@ -10,6 +10,7 @@ import { ErrorBanner } from "@/components/error-banner";
 import { IncomeCard } from "@/components/income-card";
 import { MonthNav } from "@/components/month-nav";
 import { MonthTiles } from "@/components/month-tiles";
+import { PageHeader } from "@/components/page-header";
 import { StartMonth } from "@/components/start-month";
 import { Button } from "@/components/ui/button";
 import { useApp, useObservable } from "@/lib/app-context";
@@ -34,7 +35,9 @@ function MonthBudget({ period }: { period: Period }) {
 
   return (
     <>
-      <MonthNav period={period} to={(p) => `/budget/${p}`} />
+      <PageHeader eyebrow="Budget" title={period.label()}>
+        <MonthNav period={period} to={(p) => `/budget/${p}`} />
+      </PageHeader>
       {state.error && <ErrorBanner text={state.error} onDismiss={() => store.dismissError()} />}
       {state.status === "loading" && <p className="text-muted-foreground">Loading…</p>}
       {state.status === "failed" && (
@@ -84,16 +87,18 @@ function Editor({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">1 USD =</span>
-        <EditableText
-          numeric
-          label="Exchange rate, pesos per dollar"
-          className="w-28"
-          text={ExchangeRate.ofScaled(month.rate).format()}
-          parse={(typed) => ExchangeRate.parse(typed).scaled}
-          onSave={(rate) => store.run(new ChangeRateCommand(month.period, month.rate, rate))}
-        />
-        <span className="mr-auto text-sm text-muted-foreground">MXN</span>
+        <div className="mr-auto flex items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-4 text-sm">
+          <span className="text-muted-foreground">1 USD =</span>
+          <EditableText
+            numeric
+            label="Exchange rate, pesos per dollar"
+            className="w-24 [&_input]:h-8 [&_input]:rounded-full"
+            text={ExchangeRate.ofScaled(month.rate).format()}
+            parse={(typed) => ExchangeRate.parse(typed).scaled}
+            onSave={(rate) => store.run(new ChangeRateCommand(month.period, month.rate, rate))}
+          />
+          <span className="text-muted-foreground">MXN</span>
+        </div>
         <Button variant="outline" size="sm" disabled={!canUndo} onClick={() => store.undo()}>
           <Undo2 /> Undo edit
         </Button>
@@ -113,7 +118,8 @@ function Editor({
       <MonthTiles totals={month.totals} currency={currency} />
       {empty && <StartMonth period={period} store={store} exists />}
       <IncomeCard month={month} store={store} />
-      <p className="text-sm text-muted-foreground">
+      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
         Each expense is in its own currency. Changing it keeps the number as typed, without
         converting it.
       </p>

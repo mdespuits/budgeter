@@ -49,8 +49,8 @@ export function StartMonth({
 
   if (exists && !canCopy) return null;
   return (
-    <Card className="gap-4 px-4 py-4 shadow-none">
-      {!exists && <p>{period.label()} has no budget yet.</p>}
+    <Card className="gap-4 p-5">
+      {!exists && <p className="font-display text-3xl">{period.label()} has no budget yet.</p>}
       {canCopy && (
         <div className="grid justify-items-start gap-1">
           <Button onClick={() => store.run(new CopyFromCommand(previousText))}>

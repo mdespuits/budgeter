@@ -1,20 +1,26 @@
 import type { MonthView } from "@budget/core";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Banknote } from "lucide-react";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { CardHeading } from "./card-heading";
 import type { BudgetStore } from "@/state/budget-store";
 import { ExpectIncomeCommand, MoveCommand, RenameCommand } from "@/state/commands/edit-commands";
 import { AddIncomeCommand, RemoveLineCommand } from "@/state/commands/structure-commands";
 import { AddLine } from "./add-line";
-import { MoneyField, NameField } from "./fields";
+import { Amount, MoneyField, NameField } from "./fields";
 import { LineActions } from "./line-actions";
 
 export function IncomeCard({ month, store }: { month: MonthView; store: BudgetStore }) {
   const { period, incomes } = month;
   return (
-    <Card className="gap-3 py-4 shadow-none">
-      <CardHeader className="px-4">
-        <CardTitle>Expected income (USD)</CardTitle>
+    <Card className="gap-4 py-5">
+      <CardHeader className="px-5">
+        <CardHeading icon={Banknote} tone="green" title="Expected income (USD)">
+          <span className="text-sm font-medium">
+            <Amount minor={month.totals.income.USD} currency="USD" />
+          </span>
+        </CardHeading>
       </CardHeader>
-      <CardContent className="grid grid-cols-1 gap-3 px-4">
+      <CardContent className="grid grid-cols-1 gap-3 px-5">
         {incomes.map((income) => (
           <div
             key={income.id}

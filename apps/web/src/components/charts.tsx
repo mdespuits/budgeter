@@ -1,17 +1,10 @@
-import {
-  type CategoryView,
-  type Currency,
-  Money,
-  type MonthSummaryView,
-  Period,
-} from "@budget/core";
+import { type Currency, Money, type MonthSummaryView, Period } from "@budget/core";
 import {
   Bar,
   BarChart,
   CartesianGrid,
   Legend,
-  Line,
-  LineChart,
+  ReferenceArea,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -19,148 +12,93 @@ import {
 } from "recharts";
 
 const axis = { fill: "var(--muted-foreground)", fontSize: 12 };
-const tooltip = {
-  contentStyle: {
-    background: "var(--popover)",
-    border: "1px solid var(--border)",
-    borderRadius: 8,
-    fontSize: 13,
-  },
-  itemStyle: { color: "var(--popover-foreground)" },
-  labelStyle: { color: "var(--muted-foreground)" },
-};
-
-const legendText = (value: string) => <span className="text-sm text-foreground">{value}</span>;
 const compact = (minor: number) =>
   (minor / 100).toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 });
-const full = (currency: Currency) => (value: unknown) => Money.of(Number(value), currency).format();
-const shorten = (name: string) => (name.length > 12 ? `${name.slice(0, 11)}…` : name);
+const monthOnly = (period: string) => {
+  const { year, month } = Period.parse(period);
+  return new Date(year, month - 1, 1).toLocaleDateString("en-US", { month: "short" });
+};
 
-export function CategoryChart({
-  categories,
+/**
+ * Budget against spending for each month, each at its own exchange rate. The
+ * legend and the table below name each series, so color is never the only cue.
+ */
+export function SpendingChart({
+  months,
   currency,
+  current,
 }: {
-  categories: CategoryView[];
+  months: MonthSummaryView[];
   currency: Currency;
+  /** The month the page is about, shaded behind its bars. */
+  current: string;
 }) {
-  const rows = categories.map((category) => ({
-    id: String(category.id),
-    name: category.name,
-    Assigned: category.totals.assigned[currency],
-    Actual: category.totals.actual[currency],
+  const rows = months.map(({ period, totals }) => ({
+    period,
+    name: Period.parse(period).label(),
+    Budget: totals.assigned[currency],
+    Spent: totals.actual[currency],
+    Income: totals.income[currency],
   }));
-  const names = new Map(rows.map((row) => [row.id, row.name]));
+  const shown = rows.some((row) => row.period === current);
   return (
     <>
-      <ResponsiveContainer width="100%" height={70 + rows.length * 52}>
-        <BarChart data={rows} layout="vertical" barGap={2} margin={{ right: 12 }}>
-          <CartesianGrid horizontal={false} stroke="var(--border)" />
+      <ResponsiveContainer width="100%" height={260}>
+        <BarChart data={rows} barGap={2} barCategoryGap="24%" margin={{ top: 8, right: 4 }}>
+          {shown && <ReferenceArea x1={current} x2={current} fill="var(--muted)" fillOpacity={1} />}
+          <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 4" />
           <XAxis
-            type="number"
-            tick={axis}
-            tickFormatter={compact}
-            tickLine={false}
-            axisLine={false}
-          />
-          <YAxis
-            type="category"
-            dataKey="id"
-            width={92}
-            interval={0}
+            dataKey="period"
+            tickFormatter={monthOnly}
             tick={axis}
             tickLine={false}
             axisLine={false}
-            tickFormatter={(id: string) => shorten(names.get(id) ?? "")}
+            interval="preserveStartEnd"
+            minTickGap={8}
           />
+          <YAxis tick={axis} tickFormatter={compact} tickLine={false} axisLine={false} width={44} />
           <Tooltip
-            {...tooltip}
-            cursor={{ fill: "var(--muted)" }}
-            formatter={full(currency)}
-            labelFormatter={(id) => names.get(String(id)) ?? ""}
+            cursor={{ fill: "var(--accent)", fillOpacity: 0.6 }}
+            contentStyle={{
+              background: "var(--popover)",
+              border: "1px solid var(--border)",
+              borderRadius: 12,
+              fontSize: 13,
+            }}
+            itemStyle={{ color: "var(--popover-foreground)" }}
+            labelStyle={{ color: "var(--muted-foreground)" }}
+            labelFormatter={(period) => Period.parse(String(period)).label()}
+            formatter={(value) => Money.of(Number(value), currency).format()}
           />
-          <Legend formatter={legendText} itemSorter={null} />
+          <Legend
+            align="left"
+            iconType="square"
+            iconSize={10}
+            formatter={(value: string) => <span className="text-xs text-foreground">{value}</span>}
+          />
           <Bar
-            dataKey="Assigned"
-            fill="var(--chart-assigned)"
-            barSize={14}
-            radius={[0, 4, 4, 0]}
+            dataKey="Budget"
+            fill="var(--chart-budget)"
+            radius={[4, 4, 0, 0]}
+            maxBarSize={18}
             isAnimationActive={false}
           />
           <Bar
-            dataKey="Actual"
-            fill="var(--chart-actual)"
-            barSize={14}
-            radius={[0, 4, 4, 0]}
+            dataKey="Spent"
+            fill="var(--chart-spent)"
+            radius={[4, 4, 0, 0]}
+            maxBarSize={18}
             isAnimationActive={false}
           />
         </BarChart>
       </ResponsiveContainer>
       <DataTable
-        first="Category"
-        columns={["Assigned", "Actual"]}
-        rows={rows.map((r) => ({ key: r.id, name: r.name, values: [r.Assigned, r.Actual] }))}
-        currency={currency}
-      />
-    </>
-  );
-}
-
-const SERIES = [
-  ["Income", "income", "var(--chart-income)"],
-  ["Assigned", "assigned", "var(--chart-assigned)"],
-  ["Actual", "actual", "var(--chart-actual)"],
-] as const;
-
-export function TrendChart({
-  months,
-  currency,
-}: {
-  months: MonthSummaryView[];
-  currency: Currency;
-}) {
-  const rows = months.map(({ period, totals }) => ({
-    period,
-    label: Period.parse(period).label("short"),
-    Income: totals.income[currency],
-    Assigned: totals.assigned[currency],
-    Actual: totals.actual[currency],
-  }));
-  return (
-    <>
-      <ResponsiveContainer width="100%" height={280}>
-        <LineChart data={rows} margin={{ top: 8, right: 24, left: 0 }}>
-          <CartesianGrid vertical={false} stroke="var(--border)" />
-          <XAxis
-            dataKey="label"
-            tick={axis}
-            tickLine={false}
-            axisLine={false}
-            minTickGap={16}
-            padding={{ left: 24, right: 12 }}
-          />
-          <YAxis tick={axis} tickFormatter={compact} tickLine={false} axisLine={false} width={48} />
-          <Tooltip {...tooltip} cursor={{ stroke: "var(--border)" }} formatter={full(currency)} />
-          <Legend formatter={legendText} itemSorter={null} />
-          {SERIES.map(([name, , color]) => (
-            <Line
-              key={name}
-              dataKey={name}
-              stroke={color}
-              strokeWidth={2}
-              dot={{ r: 4, fill: color, stroke: "var(--card)", strokeWidth: 2 }}
-              activeDot={{ r: 5, stroke: "var(--card)", strokeWidth: 2 }}
-              isAnimationActive={false}
-            />
-          ))}
-        </LineChart>
-      </ResponsiveContainer>
-      <DataTable
         first="Month"
-        columns={SERIES.map(([name]) => name)}
+        columns={["Income", "Budget", "Spent"]}
         rows={rows.map((r) => ({
           key: r.period,
-          name: r.label,
-          values: SERIES.map(([name]) => r[name]),
+          name: r.name,
+          values: [r.Income, r.Budget, r.Spent],
         }))}
         currency={currency}
       />

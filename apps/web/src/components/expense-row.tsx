@@ -13,7 +13,9 @@ import { CurrencySelect } from "./currency-select";
 import { Amount, MoneyField, NameField } from "./fields";
 import { LineActions } from "./line-actions";
 
-/** A card on phones, a single row on wider screens. */
+export const EXPENSE_COLUMNS = "xl:grid-cols-[minmax(0,1fr)_6rem_8.5rem_8.5rem_8rem_6rem]";
+
+/** Stacked on phones, one row of a table on wider screens. */
 export function ExpenseRow({
   period,
   expense,
@@ -26,7 +28,9 @@ export function ExpenseRow({
   store: BudgetStore;
 }) {
   return (
-    <div className="grid grid-cols-2 items-end gap-2 rounded-lg border p-3 lg:grid-cols-[minmax(0,1fr)_6rem_8.5rem_8.5rem_8rem_auto]">
+    <div
+      className={`grid grid-cols-2 items-end gap-2 p-3 xl:items-center xl:py-2 ${EXPENSE_COLUMNS}`}
+    >
       <Labeled text="Expense" className="col-span-2 sm:col-span-1">
         <NameField
           label="Expense name"
@@ -41,7 +45,7 @@ export function ExpenseRow({
           onChange={(currency) => store.run(new ChangeCurrencyCommand(period, expense, currency))}
         />
       </Labeled>
-      <Labeled text="Assigned" className="col-start-1 lg:col-start-auto">
+      <Labeled text="Assigned" className="col-start-1 xl:col-start-auto">
         <MoneyField
           label={`${expense.name} assigned`}
           currency={expense.currency}
@@ -58,7 +62,7 @@ export function ExpenseRow({
         />
       </Labeled>
       <Labeled text={expense.available < 0 ? "Overspent" : "Available"}>
-        <span className="flex h-9 items-center text-sm lg:justify-end">
+        <span className="flex h-9 items-center text-sm xl:justify-end">
           <Amount minor={expense.available} currency={expense.currency} />
         </span>
       </Labeled>
@@ -83,8 +87,8 @@ function Labeled({
   children: ReactNode;
 }) {
   return (
-    <div className={`grid min-w-0 grid-cols-1 gap-1 self-start ${className}`}>
-      <span className="text-xs text-muted-foreground">{text}</span>
+    <div className={`grid min-w-0 grid-cols-1 gap-1 self-start xl:self-center ${className}`}>
+      <span className="text-xs text-muted-foreground xl:sr-only">{text}</span>
       {children}
     </div>
   );

@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Brand } from "./brand";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useApp, useObservable } from "@/lib/app-context";
@@ -27,8 +28,9 @@ function SignInForm() {
   const { busy, error } = useObservable(session);
   const [password, setPassword] = useState("");
   return (
-    <main className="mx-auto max-w-sm px-4 pt-24">
-      <Card className="px-4 py-4 shadow-none">
+    <main className="mx-auto grid max-w-sm gap-8 px-4 pt-24">
+      <Brand />
+      <Card className="p-6">
         <form
           className="grid gap-3"
           onSubmit={(event) => {
@@ -36,7 +38,7 @@ function SignInForm() {
             void session.signIn(password);
           }}
         >
-          <h1 className="text-xl font-semibold">Budget</h1>
+          <h1 className="mb-2 text-4xl">Welcome back</h1>
           <Label htmlFor="password">Password</Label>
           <Input
             id="password"
