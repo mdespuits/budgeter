@@ -13,6 +13,7 @@ export function EditableText<T>({
   prefix,
   className = "",
   numeric = false,
+  placeholder,
 }: {
   label: string;
   text: string;
@@ -21,6 +22,7 @@ export function EditableText<T>({
   prefix?: string;
   className?: string;
   numeric?: boolean;
+  placeholder?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -51,6 +53,7 @@ export function EditableText<T>({
         aria-invalid={problem !== null}
         inputMode={numeric ? "decimal" : undefined}
         autoComplete="off"
+        placeholder={placeholder}
         className={numeric ? `text-right tabular-nums ${prefix ? "pl-11" : ""}` : ""}
         value={draft ?? text}
         onFocus={(e) => numeric && e.target.select()}

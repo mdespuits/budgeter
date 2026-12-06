@@ -6,6 +6,7 @@ import {
   type LucideIcon,
   Moon,
   ReceiptText,
+  Plane,
   Sun,
   WalletCards,
 } from "lucide-react";
@@ -33,6 +34,7 @@ export function Shell() {
     { to: `/?period=${period}`, label: "Overview", icon: LayoutGrid, end: true },
     { to: `/budget/${period}`, label: "Budget", icon: WalletCards },
     { to: `/transactions?period=${period}`, label: "Transactions", icon: ReceiptText },
+    { to: "/trips", label: "Trips", icon: Plane },
     { to: "/data", label: "Data", icon: ArrowDownUp },
   ];
 

@@ -8,11 +8,14 @@ import { BudgetPage } from "@/pages/budget-page";
 import { DashboardPage } from "@/pages/dashboard-page";
 import { TransactionsPage } from "@/pages/transactions-page";
 import { DataPage } from "@/pages/data-page";
+import { TripPage } from "@/pages/trip-page";
+import { TripsPage } from "@/pages/trips-page";
 import { Preferences } from "@/state/preferences";
 import { SessionStore } from "@/state/session-store";
 import { StatementStore } from "@/state/statement-store";
 import { StoreRegistry } from "@/state/store-registry";
 import { TransferStore } from "@/state/transfer-store";
+import { BrowserTripStorage, TripStore } from "@/state/trip-store";
 import "./index.css";
 
 const api = new ApiClient();
@@ -23,6 +26,7 @@ const services = {
   transfer: new TransferStore(api, stores),
   statements: new StatementStore(api, stores),
   preferences: new Preferences(),
+  trips: new TripStore(new BrowserTripStorage()),
 };
 
 const router = createBrowserRouter([
@@ -32,6 +36,8 @@ const router = createBrowserRouter([
       { index: true, element: <DashboardPage /> },
       { path: "budget/:period", element: <BudgetPage /> },
       { path: "transactions", element: <TransactionsPage /> },
+      { path: "trips", element: <TripsPage /> },
+      { path: "trips/:id", element: <TripPage /> },
       { path: "data", element: <DataPage /> },
       { path: "*", element: <p>There is nothing at this address.</p> },
     ],

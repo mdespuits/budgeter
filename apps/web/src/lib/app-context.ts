@@ -5,6 +5,7 @@ import type { SessionStore } from "@/state/session-store";
 import type { StatementStore } from "@/state/statement-store";
 import type { StoreRegistry } from "@/state/store-registry";
 import type { TransferStore } from "@/state/transfer-store";
+import type { TripStore } from "@/state/trip-store";
 
 export interface AppServices {
   stores: StoreRegistry;
@@ -12,6 +13,7 @@ export interface AppServices {
   transfer: TransferStore;
   session: SessionStore;
   statements: StatementStore;
+  trips: TripStore;
 }
 
 export const AppContext = createContext<AppServices | null>(null);
