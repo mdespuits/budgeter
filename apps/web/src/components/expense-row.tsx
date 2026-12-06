@@ -1,5 +1,6 @@
 import type { ExpenseView } from "@budget/core";
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 import type { BudgetStore } from "@/state/budget-store";
 import {
   AssignAmountCommand,
@@ -54,12 +55,24 @@ export function ExpenseRow({
         />
       </Labeled>
       <Labeled text="Actual">
-        <MoneyField
-          label={`${expense.name} actual`}
-          currency={expense.currency}
-          minor={expense.actual}
-          onSave={(minor) => store.run(new RecordActualCommand(period, expense, minor))}
-        />
+        {expense.linked > 0 ? (
+          <span className="flex h-9 flex-col justify-center text-sm xl:items-end">
+            <Amount minor={expense.actual} currency={expense.currency} />
+            <Link
+              className="text-xs text-muted-foreground underline"
+              to={`/transactions?period=${period}&line=expense-${expense.id}`}
+            >
+              {expense.linked} {expense.linked === 1 ? "transaction" : "transactions"}
+            </Link>
+          </span>
+        ) : (
+          <MoneyField
+            label={`${expense.name} actual`}
+            currency={expense.currency}
+            minor={expense.actual}
+            onSave={(minor) => store.run(new RecordActualCommand(period, expense, minor))}
+          />
+        )}
       </Labeled>
       <Labeled text={expense.available < 0 ? "Overspent" : "Available"}>
         <span className="flex h-9 items-center text-sm xl:justify-end">

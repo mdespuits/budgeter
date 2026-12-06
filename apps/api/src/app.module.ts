@@ -21,6 +21,11 @@ import { SummaryController } from "./budget/http/summary-controller.js";
 import { TransferController } from "./budget/http/transfer-controller.js";
 import { MikroOrmMonthRepository } from "./budget/infrastructure/mikro-orm-month-repository.js";
 import { OrmConfig } from "./budget/infrastructure/orm.config.js";
+import { LedgerPresenter } from "./ledger/application/ledger-presenter.js";
+import { LedgerService } from "./ledger/application/ledger-service.js";
+import { LedgerRepository } from "./ledger/domain/ledger-repository.js";
+import { LedgerController } from "./ledger/http/ledger-controller.js";
+import { MikroOrmLedgerRepository } from "./ledger/infrastructure/mikro-orm-ledger-repository.js";
 import type { DatabaseSettings } from "./settings.js";
 
 @Module({
@@ -30,12 +35,16 @@ import type { DatabaseSettings } from "./settings.js";
     SummaryController,
     TransferController,
     SessionController,
+    LedgerController,
     HealthController,
   ],
   providers: [
     BudgetService,
     DashboardService,
     TransferService,
+    LedgerService,
+    LedgerPresenter,
+    { provide: LedgerRepository, useClass: MikroOrmLedgerRepository },
     MonthPresenter,
     { provide: MonthRepository, useClass: MikroOrmMonthRepository },
     { provide: APP_GUARD, useClass: AccessGuard },

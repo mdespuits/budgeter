@@ -52,7 +52,9 @@ export class BudgetService {
 
   remove(period: string): Promise<void> {
     return this.months.transaction(async (months) => {
-      months.remove(await this.load(months, period));
+      const month = await this.load(months, period);
+      month.release();
+      months.remove(month);
     });
   }
 

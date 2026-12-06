@@ -14,6 +14,10 @@ export interface IncomeView {
   name: string;
   /** USD cents. */
   expected: number;
+  /** USD cents linked to this line. */
+  received: number;
+  /** How many transactions are linked. */
+  linked: number;
   position: number;
 }
 
@@ -26,6 +30,8 @@ export interface ExpenseView {
   assigned: number;
   actual: number;
   available: number;
+  /** How many transactions are linked. With any, `actual` is their total. */
+  linked: number;
   position: number;
   totals: TotalsView;
 }
@@ -41,6 +47,8 @@ export interface CategoryView {
 
 export interface MonthTotalsView extends TotalsView {
   income: InBoth;
+  /** Money in from linked transactions. */
+  received: InBoth;
   leftToAssign: InBoth;
 }
 

@@ -51,8 +51,8 @@ export class Month extends BudgetGroup {
   /** Memento: rebuilds a month exactly as `snapshot` described it. */
   static restore(snapshot: MonthSnapshot): Month {
     const month = Month.start(Period.parse(snapshot.period), ExchangeRate.ofScaled(snapshot.rate));
-    for (const { name, expected } of snapshot.incomes) {
-      month.addIncome(name, Money.of(expected, "USD"));
+    for (const { key, name, expected } of snapshot.incomes) {
+      month.addIncome(name, Money.of(expected, "USD"), key);
     }
     for (const category of snapshot.categories) {
       month.addCategory(category.name, category.key).restore(category);
@@ -91,13 +91,37 @@ export class Month extends BudgetGroup {
     );
   }
 
+  /** Money in from transactions linked to income lines. */
+  receivedIn(currency: Currency): Money {
+    return this.incomes().reduce(
+      (total, income) => total.plus(income.receivedIn(currency, this.converters)),
+      Money.zero(currency),
+    );
+  }
+
+  expenseByKey(key: string): Expense | undefined {
+    return this.children()
+      .map((category) => category.findExpenseByKey(key))
+      .find((expense) => expense !== undefined);
+  }
+
+  incomeByKey(key: string): Income | undefined {
+    return this.incomes().find((income) => income.key === key);
+  }
+
+  /** Before the month is deleted: its transactions are kept, unlinked. */
+  release(): void {
+    for (const income of this.incomes()) income.release();
+    for (const category of this.children()) category.release();
+  }
+
   /** Expected income not yet given a job. Negative when over-assigned. */
   leftToAssignIn(currency: Currency): Money {
     return this.incomeIn(currency).minus(this.assignedIn(currency, this.converters));
   }
 
-  addIncome(name: string, expected: Money): Income {
-    const income = new Income(this, name, expected, this.incomeOrder().next());
+  addIncome(name: string, expected: Money, key?: string): Income {
+    const income = new Income(this, name, expected, this.incomeOrder().next(), key);
     this.incomeLines.add(income);
     return income;
   }
@@ -138,11 +162,13 @@ export class Month extends BudgetGroup {
   }
 
   removeIncome(income: Income): void {
+    income.release();
     this.incomeLines.remove(income);
     this.incomeOrder().close();
   }
 
   removeCategory(category: Category): void {
+    category.release();
     this.categoryLines.remove(category);
     this.categoryOrder().close();
   }

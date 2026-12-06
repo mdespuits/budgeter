@@ -1,5 +1,6 @@
 import type { MonthView } from "@budget/core";
 import { Banknote } from "lucide-react";
+import { Link } from "react-router";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { CardHeading } from "./card-heading";
 import type { BudgetStore } from "@/state/budget-store";
@@ -38,6 +39,15 @@ export function IncomeCard({ month, store }: { month: MonthView; store: BudgetSt
               minor={income.expected}
               onSave={(minor) => store.run(new ExpectIncomeCommand(period, income, minor))}
             />
+            {income.linked > 0 && (
+              <Link
+                className="col-span-2 text-xs text-muted-foreground underline sm:col-span-3"
+                to={`/transactions?period=${period}&line=income-${income.id}`}
+              >
+                Received <Amount minor={income.received} currency="USD" /> from {income.linked}{" "}
+                {income.linked === 1 ? "transaction" : "transactions"}
+              </Link>
+            )}
             <LineActions
               name={income.name}
               position={income.position}

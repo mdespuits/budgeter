@@ -55,6 +55,13 @@ describe("with a password", () => {
     ["get", "/export"],
     ["post", "/import"],
     ["post", "/import/preview"],
+    ["get", "/accounts"],
+    ["post", "/statements/preview"],
+    ["post", "/statements"],
+    ["get", "/transactions?period=2026-12"],
+    ["patch", "/transactions/1"],
+    ["post", "/transactions/accept"],
+    ["delete", "/transactions/1"],
   ] as const)("refuses %s %s when signed out", async (method, path) => {
     expect((await http()[method](`/api${path}`)).status).toBe(401);
   });

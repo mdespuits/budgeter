@@ -1,14 +1,19 @@
 import type { ApiClient } from "@/api/api-client";
 import { BudgetStore } from "./budget-store";
+import { AccountsStore } from "./accounts-store";
 import { DashboardStore } from "./dashboard-store";
+import { TransactionsStore } from "./transactions-store";
 
 /** One store per month, so edits still in flight survive moving to another page. */
 export class StoreRegistry {
   readonly dashboard: DashboardStore;
+  readonly accounts: AccountsStore;
+  private readonly ledgers = new Map<string, TransactionsStore>();
   private readonly budgets = new Map<string, BudgetStore>();
 
   constructor(private readonly api: ApiClient) {
     this.dashboard = new DashboardStore(api);
+    this.accounts = new AccountsStore(api);
   }
 
   budget(period: string): BudgetStore {
@@ -20,13 +25,25 @@ export class StoreRegistry {
     return store;
   }
 
+  transactions(period: string): TransactionsStore {
+    let store = this.ledgers.get(period);
+    if (!store) {
+      store = new TransactionsStore(period, this.api);
+      this.ledgers.set(period, store);
+    }
+    return store;
+  }
+
   async settled(): Promise<void> {
-    await Promise.all([...this.budgets.values()].map((store) => store.settled()));
+    await Promise.all(
+      [...this.budgets.values(), ...this.ledgers.values()].map((store) => store.settled()),
+    );
   }
 
   /** Drops every month held here, so each is read again when next shown. */
   forget(): void {
     this.budgets.clear();
+    this.ledgers.clear();
   }
 
   async hasMonth(period: string): Promise<boolean> {

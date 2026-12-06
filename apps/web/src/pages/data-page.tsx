@@ -1,5 +1,6 @@
 import { type ImportPreview, type ImportResult, Period } from "@budget/core";
 import { Download, Upload } from "lucide-react";
+import { StatementImport } from "@/components/statement-import";
 import { useEffect, useRef } from "react";
 import { CardHeading } from "@/components/card-heading";
 import { Confirm } from "@/components/confirm";
@@ -18,6 +19,7 @@ export function DataPage() {
   return (
     <>
       <PageHeader eyebrow="Data" title="Your data" />
+      <StatementImport />
       {error && <ErrorBanner text={error} onDismiss={() => transfer.dismissError()} />}
       <Card className="gap-4 py-5">
         <CardHeader className="px-5">
@@ -76,8 +78,11 @@ function Review({
   const { transfer } = useApp();
   const count = preview.added.length + replace.length;
   const button = (
-    <Button disabled={busy || count === 0} onClick={replace.length ? undefined : run}>
-      Import {months(count)}
+    <Button
+      disabled={busy || count + preview.newTransactions === 0}
+      onClick={replace.length ? undefined : run}
+    >
+      Import {count > 0 ? months(count) : "transactions"}
     </Button>
   );
 
@@ -88,7 +93,12 @@ function Review({
   return (
     <div className="grid w-full justify-items-start gap-3 border-t pt-3 text-sm">
       {preview.added.length > 0 && <p>Will be added: {labels(preview.added)}</p>}
-      {preview.added.length + preview.existing.length === 0 && <p>This file has no months.</p>}
+      {preview.newTransactions > 0 && (
+        <p>{preview.newTransactions} transactions not here yet will be added, with their links.</p>
+      )}
+      {preview.added.length + preview.existing.length === 0 && preview.newTransactions === 0 && (
+        <p>Nothing in this file is new.</p>
+      )}
       {preview.existing.length > 0 && (
         <fieldset className="grid gap-1">
           <legend className="mb-1">
@@ -136,6 +146,7 @@ function Outcome({ result }: { result: ImportResult }) {
       {result.added.length > 0 && <p>Added: {labels(result.added)}</p>}
       {result.replaced.length > 0 && <p>Replaced: {labels(result.replaced)}</p>}
       {result.kept.length > 0 && <p>Kept as they were: {labels(result.kept)}</p>}
+      {result.transactions > 0 && <p>Transactions added: {result.transactions}</p>}
     </div>
   );
 }

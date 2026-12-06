@@ -1,4 +1,9 @@
 import type {
+  AccountView,
+  LinkInput,
+  StatementSummary,
+  StatementUpload,
+  TransactionsView,
   CreateCategory,
   CreateExpense,
   CreateIncome,
@@ -107,6 +112,34 @@ export class ApiClient {
 
   importFile(body: ImportRequest): Promise<ImportResult> {
     return this.send("POST", "/import", body);
+  }
+
+  accounts(): Promise<AccountView[]> {
+    return this.send("GET", "/accounts");
+  }
+
+  previewStatement(body: StatementUpload): Promise<StatementSummary> {
+    return this.send("POST", "/statements/preview", body);
+  }
+
+  importStatement(body: StatementUpload): Promise<StatementSummary> {
+    return this.send("POST", "/statements", body);
+  }
+
+  transactions(period: string): Promise<TransactionsView> {
+    return this.send("GET", `/transactions?period=${period}`);
+  }
+
+  linkTransaction(id: number, link: LinkInput | null): Promise<TransactionsView> {
+    return this.send("PATCH", `/transactions/${id}`, { link });
+  }
+
+  acceptSuggestions(period: string): Promise<TransactionsView> {
+    return this.send("POST", "/transactions/accept", { period });
+  }
+
+  removeTransaction(id: number): Promise<TransactionsView> {
+    return this.send("DELETE", `/transactions/${id}`);
   }
 
   private async send<T>(method: string, path: string, body?: object): Promise<T> {

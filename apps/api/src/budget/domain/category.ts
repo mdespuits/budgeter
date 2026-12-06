@@ -72,8 +72,17 @@ export class Category extends BudgetGroup implements Positioned {
   }
 
   removeExpense(expense: Expense): void {
+    expense.release();
     this.lines.remove(expense);
     this.order().close();
+  }
+
+  findExpenseByKey(key: string): Expense | undefined {
+    return this.children().find((expense) => expense.key === key);
+  }
+
+  release(): void {
+    for (const expense of this.children()) expense.release();
   }
 
   /** Memento: everything entered in this category. */

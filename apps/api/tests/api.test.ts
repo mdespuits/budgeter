@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { exportFileSchema, type MonthView } from "@budget/core";
+import { exportFileSchema, type MonthView, type TransactionsView } from "@budget/core";
 import { LockWaitTimeoutException } from "@mikro-orm/core";
 import { MikroORM } from "@mikro-orm/libsql";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -293,6 +293,7 @@ describe("export and import", () => {
     expect(await call("post", "/import/preview", file, 200)).toEqual({
       added: ["2026-12", "2027-01"],
       existing: [],
+      newTransactions: 0,
     });
     expect(await lines()).toBe("0,0,0,0");
 
@@ -326,6 +327,7 @@ describe("export and import", () => {
       added: [],
       replaced: [],
       kept: ["2026-12"],
+      transactions: 0,
     });
     expect((await call("get", D)).rate).toBe(170_000);
 
@@ -333,6 +335,7 @@ describe("export and import", () => {
       added: [],
       replaced: ["2026-12"],
       kept: [],
+      transactions: 0,
     });
     expect((await call("get", D)).rate).toBe(200_000);
     expect(await call("get", "/months/2027-01")).toEqual(january);
@@ -356,7 +359,7 @@ describe("export and import", () => {
 
   it.each([
     ["another format", (f: any) => (f.format = "other"), "not a budget export"],
-    ["a newer version", (f: any) => (f.version = 2), "version is not supported"],
+    ["a newer version", (f: any) => (f.version = 3), "version is not supported"],
     ["a month twice", (f: any) => f.months.push(f.months[0]), "month appears twice"],
     ["a negative amount", (f: any) => (f.months[0].incomes[0].expected = -1), "months.0.incomes.0"],
     ["a fraction", (f: any) => (f.months[0].incomes[0].expected = 1.5), "months.0.incomes.0"],
@@ -424,5 +427,308 @@ describe("saving at the same time as another instance", () => {
     const other = repository([new Error("broken")]);
     await expect(other.run()).rejects.toThrow("broken");
     expect(other.runs()).toBe(1);
+  });
+});
+
+/** Made-up rows in Rocket Money's columns. Newest first, as Rocket Money writes them. */
+const HEADER =
+  "Date,Original Date,Account Type,Account Name,Account Number,Institution Name,Name,Custom Name,Amount,Description,Category,Note,Ignored From,Tax Deductible,Transaction Tags";
+const row = (
+  date: string,
+  account: string,
+  payee: string,
+  amount: string,
+  text: string,
+  category: string,
+) => {
+  const [type, name, number] =
+    account === "card" ? ["Credit Card", "Test Card", "1111"] : ["Cash", "Test Checking", "2222"];
+  return `${date},${date},${type},${name},${number},Test Bank,${payee},,${amount},${text},${category},,,,`;
+};
+const COFFEE = row(
+  "2026-12-05",
+  "card",
+  "Coffee Shop",
+  "4.5",
+  "COFFEE SHOP 123",
+  "Dining & Drinks",
+);
+const DECEMBER = [
+  COFFEE,
+  COFFEE,
+  COFFEE,
+  row("2026-12-03", "bank", "Employer", "-1000", "PAYROLL", "Income"),
+  row("2026-12-02", "bank", '"Landlord, Inc"', "400.00", '"RENT ""DEC"""', "Bills & Utilities"),
+  row("2026-12-01", "bank", "Card Payment", "50", "PAYMENT TO CARD", "Credit Card Payment"),
+  row("2026-11-30", "card", "Market", "20", "MARKET 9", "Groceries"),
+];
+const csv = (rows: string[]) => `﻿${[HEADER, ...rows].join("\r\n")}\r\n`;
+const upload = (rows: string[]) => ({ format: "rocket-money", text: csv(rows) });
+
+async function transactions(period = "2026-12"): Promise<TransactionsView> {
+  return call("get", `/transactions?period=${period}`);
+}
+const find = (view: TransactionsView, payee: string) =>
+  view.transactions.find((t) => t.payee === payee)!;
+
+describe("Rocket Money import", () => {
+  it("previews without saving, then adds each transaction once, keeping real repeats", async () => {
+    const preview = await call("post", "/statements/preview", upload(DECEMBER), 200);
+    expect(preview).toMatchObject({
+      rows: 7,
+      added: 7,
+      known: 0,
+      from: "2026-11-30",
+      to: "2026-12-05",
+    });
+    expect(preview.accounts).toEqual([
+      {
+        institution: "Test Bank",
+        number: "1111",
+        name: "Test Card",
+        isNew: true,
+        rows: 4,
+        added: 4,
+      },
+      {
+        institution: "Test Bank",
+        number: "2222",
+        name: "Test Checking",
+        isNew: true,
+        rows: 3,
+        added: 3,
+      },
+    ]);
+    expect(await count("bank_transaction")).toBe(0);
+
+    expect(await call("post", "/statements", upload(DECEMBER))).toMatchObject({ added: 7 });
+    expect(await call("post", "/statements", upload(DECEMBER))).toMatchObject({
+      added: 0,
+      known: 7,
+    });
+    const coffees = (await transactions()).transactions.filter((t) => t.payee === "Coffee Shop");
+    expect(coffees.map((t) => t.amount)).toEqual([450, 450, 450]);
+
+    // A later export with a fourth identical coffee and a new month adds just those.
+    const later = [
+      row("2027-01-02", "card", "Coffee Shop", "4.50", "COFFEE SHOP 123", "Dining & Drinks"),
+      ...DECEMBER.slice(0, 3),
+      COFFEE,
+      ...DECEMBER.slice(3),
+    ];
+    const result = await call("post", "/statements", upload(later));
+    expect(result).toMatchObject({ added: 2, known: 7 });
+    expect(result.accounts[0]).toMatchObject({ isNew: false, added: 2 });
+    expect(await count("bank_transaction")).toBe(9);
+    expect(await call("get", "/accounts")).toMatchObject([
+      {
+        number: "1111",
+        name: "Test Card",
+        type: "Credit Card",
+        transactions: 6,
+        lastDate: "2027-01-02",
+      },
+      { number: "2222", transactions: 3, lastDate: "2026-12-03" },
+    ]);
+  });
+
+  it("reads quoted commas and quotes, and signs: positive is money out", async () => {
+    await call("post", "/statements", upload(DECEMBER));
+    const view = await transactions();
+    expect(find(view, "Landlord, Inc")).toMatchObject({
+      amount: 40_000,
+      description: 'RENT "DEC"',
+    });
+    expect(find(view, "Employer").amount).toBe(-100_000);
+    const dates = view.transactions.map((t) => t.date);
+    expect(dates).toEqual(dates.toSorted().reverse());
+    expect(view.choices).toBeNull();
+  });
+
+  it("keeps the account's newest name, and the payee renamed in Rocket Money is not a new transaction", async () => {
+    await call("post", "/statements", upload(DECEMBER));
+    const renamed = DECEMBER.map((r) =>
+      r.replace("Test Card", "Travel Card").replace("Coffee Shop", "Cafe"),
+    );
+    expect(await call("post", "/statements", upload(renamed))).toMatchObject({ added: 0 });
+    expect((await call("get", "/accounts"))[0].name).toBe("Travel Card");
+  });
+
+  it.each([
+    ["missing columns", "Date,Amount\n2026-12-01,5", "Missing: Account Type"],
+    ["a bad amount", csv([row("2026-12-01", "card", "X", "4.555", "X", "X")]), 'Line 2: "4.555"'],
+    ["a bad date", csv([row("2026-02-30", "card", "X", "1", "X", "X")]), 'Line 2: "2026-02-30"'],
+    ["an unclosed quote", csv(['2026-12-01,"oops']), "quoted value"],
+  ])("refuses a file with %s and saves nothing", async (_, text, message) => {
+    const body = { format: "rocket-money", text };
+    expect((await call("post", "/statements", body, 400)).message).toContain(message);
+    expect(await count("bank_transaction")).toBe(0);
+  });
+});
+
+describe("linking transactions", () => {
+  async function ready() {
+    const month = await seed();
+    await call("post", "/statements", upload(DECEMBER));
+    const [rent, market] = month.categories[0]!.expenses;
+    return {
+      month,
+      rent: rent!,
+      market: market!,
+      income: month.incomes[0]!,
+      view: await transactions(),
+    };
+  }
+  const link = (id: number, body: object | null, status = 200) =>
+    call("patch", `/transactions/${id}`, { link: body }, status);
+
+  it("makes the linked total the actual, converting each transaction, and gives the typed one back when unlinked", async () => {
+    const { rent, market, view } = await ready();
+    await link(find(view, "Landlord, Inc").id, { kind: "expense", id: rent.id });
+    for (const coffee of view.transactions.filter((t) => t.payee === "Coffee Shop")) {
+      await link(coffee.id, { kind: "expense", id: market.id });
+    }
+    const month: MonthView = await call("get", D);
+    const [r, m] = month.categories[0]!.expenses;
+    expect([r!.actual, r!.linked]).toEqual([40_000, 1]);
+    // Three $4.50 at 20 pesos: MX$90 each, then added. Typed MX$2,500 is ignored.
+    expect([m!.actual, m!.linked, m!.available]).toEqual([27_000, 3, 200_000 - 27_000]);
+    expect(month.totals.actual.USD).toBe(40_000 + 1_350);
+
+    await call("patch", `${D}/expenses/${market.id}`, { actual: 1 }, 409);
+    for (const coffee of view.transactions.filter((t) => t.payee === "Coffee Shop")) {
+      await link(coffee.id, null);
+    }
+    expect((await call("get", D)).categories[0].expenses[1].actual).toBe(250_000);
+  });
+
+  it("counts income received, and not-budgeted transfers nowhere", async () => {
+    const { income, view } = await ready();
+    const before: MonthView = await call("get", D);
+    await link(find(view, "Employer").id, { kind: "income", id: income.id });
+    await link(find(view, "Card Payment").id, { kind: "excluded" });
+    const month: MonthView = await call("get", D);
+    expect([month.incomes[0]!.received, month.incomes[0]!.linked]).toEqual([100_000, 1]);
+    expect(month.totals.received).toEqual({ USD: 100_000, MXN: 2_000_000 });
+    expect(month.totals.actual).toEqual(before.totals.actual);
+    expect(find(await transactions(), "Card Payment").link).toEqual({ kind: "excluded" });
+  });
+
+  it("only links within the transaction's own month, and never changes another month", async () => {
+    const { rent, view } = await ready();
+    await call("post", `${D}/copy`);
+    const january: MonthView = await call("get", "/months/2027-01");
+    const november = find(await transactions("2026-11"), "Market");
+    expect((await link(november.id, { kind: "expense", id: rent.id }, 409)).message).toContain(
+      "November 2026",
+    );
+    const janRent = january.categories[0]!.expenses[0]!;
+    await link(find(view, "Landlord, Inc").id, { kind: "expense", id: janRent.id }, 404);
+    await link(find(view, "Landlord, Inc").id, { kind: "expense", id: rent.id });
+    expect(await call("get", "/months/2027-01")).toEqual(january);
+  });
+
+  it("suggests the same line in later months by key, and accepts all suggestions", async () => {
+    const { rent, view } = await ready();
+    await link(find(view, "Landlord, Inc").id, { kind: "expense", id: rent.id });
+    await link(find(view, "Card Payment").id, { kind: "excluded" });
+    await call("post", `${D}/copy`);
+    await call(
+      "post",
+      "/statements",
+      upload([
+        row("2027-01-02", "bank", '"Landlord, Inc"', "400", "RENT JAN", "Bills & Utilities"),
+        row("2027-01-01", "bank", "Card Payment", "70", "PAYMENT TO CARD", "Credit Card Payment"),
+        row("2027-01-01", "bank", "Somewhere New", "1", "NEW", "Shopping"),
+      ]),
+    );
+    const jan: TransactionsView = await transactions("2027-01");
+    const janRent = jan.choices!.expenses.find((e) => e.name === "Rent")!;
+    expect(find(jan, "Landlord, Inc").suggestion).toEqual({ kind: "expense", id: janRent.id });
+    expect(find(jan, "Card Payment").suggestion).toEqual({ kind: "excluded" });
+    expect(find(jan, "Somewhere New").suggestion).toBeNull();
+
+    const accepted: TransactionsView = await call(
+      "post",
+      "/transactions/accept",
+      { period: "2027-01" },
+      200,
+    );
+    expect(find(accepted, "Landlord, Inc").link).toEqual({ kind: "expense", id: janRent.id });
+    expect(find(accepted, "Somewhere New").link).toBeNull();
+    expect((await call("get", "/months/2027-01")).categories[0].expenses[0].actual).toBe(40_000);
+  });
+
+  it("keeps transactions, unlinked, when their line or month is deleted", async () => {
+    const { rent, income, view } = await ready();
+    await link(find(view, "Landlord, Inc").id, { kind: "expense", id: rent.id });
+    await link(find(view, "Employer").id, { kind: "income", id: income.id });
+    await call("delete", `${D}/expenses/${rent.id}`);
+    expect(find(await transactions(), "Landlord, Inc").link).toBeNull();
+    await call("delete", D, undefined, 204);
+    expect(await count("bank_transaction")).toBe(7);
+    expect(find(await transactions(), "Employer").link).toBeNull();
+  });
+
+  it("deletes a transaction", async () => {
+    const { rent, view } = await ready();
+    const landlord = find(view, "Landlord, Inc");
+    await link(landlord.id, { kind: "expense", id: rent.id });
+    const after: TransactionsView = await call("delete", `/transactions/${landlord.id}`);
+    expect(after.transactions).toHaveLength(5);
+    expect((await call("get", D)).categories[0].expenses[0].actual).toBe(0);
+  });
+
+  it("exports transactions and links, and restores them into an empty database", async () => {
+    const { rent, income, view } = await ready();
+    await link(find(view, "Landlord, Inc").id, { kind: "expense", id: rent.id });
+    await link(find(view, "Employer").id, { kind: "income", id: income.id });
+    await link(find(view, "Card Payment").id, { kind: "excluded" });
+    const file = await call("get", "/export");
+    expect(file).toMatchObject({
+      version: 2,
+      accounts: { length: 2 },
+      transactions: { length: 7 },
+    });
+    const month = await call("get", D);
+
+    await app.close();
+    rmSync(dir, { recursive: true });
+    dir = mkdtempSync(join(tmpdir(), "budget-test-"));
+    await start();
+    expect(await call("post", "/import/preview", file, 200)).toMatchObject({ newTransactions: 7 });
+    expect(await call("post", "/import", { file, replace: [] }, 200)).toMatchObject({
+      transactions: 7,
+    });
+    expect(await call("post", "/import", { file, replace: [] }, 200)).toMatchObject({
+      transactions: 0,
+    });
+    const restored: MonthView = await call("get", D);
+    expect(restored.totals).toEqual(month.totals);
+    expect(restored.categories[0]!.expenses[0]!.linked).toBe(1);
+    expect(find(await transactions(), "Card Payment").link).toEqual({ kind: "excluded" });
+    expect((await call("get", "/export")).transactions).toEqual(file.transactions);
+    await call("post", "/statements", upload(DECEMBER));
+    expect(await count("bank_transaction")).toBe(7);
+  });
+
+  it("still imports a version 1 file", async () => {
+    const file = {
+      format: "budget-export",
+      version: 1,
+      exportedAt: "2026-12-01T00:00:00.000Z",
+      months: [
+        {
+          period: "2026-10",
+          rate: 180_000,
+          incomes: [{ name: "Pay", expected: 5 }],
+          categories: [],
+        },
+      ],
+    };
+    expect(await call("post", "/import", { file, replace: [] }, 200)).toMatchObject({
+      added: ["2026-10"],
+    });
+    expect((await call("get", "/months/2026-10")).incomes[0].name).toBe("Pay");
   });
 });

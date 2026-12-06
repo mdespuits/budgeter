@@ -26,6 +26,8 @@ export class MonthPresenter {
         id: income.id,
         name: income.name,
         expected: income.expected.minor,
+        received: income.receivedIn("USD", month.converters).minor,
+        linked: income.linked().length,
         position: income.position,
       })),
       categories: month.children().map((category) => this.category(category, month)),
@@ -57,6 +59,7 @@ export class MonthPresenter {
       assigned: expense.assigned.minor,
       actual: expense.actual.minor,
       available: expense.available.minor,
+      linked: expense.linked().length,
       position: expense.position,
       totals: this.totals(expense, month),
     };
@@ -66,6 +69,7 @@ export class MonthPresenter {
     return {
       ...this.totals(month, month),
       income: this.both((currency) => month.incomeIn(currency)),
+      received: this.both((currency) => month.receivedIn(currency)),
       leftToAssign: this.both((currency) => month.leftToAssignIn(currency)),
     };
   }

@@ -1,8 +1,9 @@
-import type { ExpenseView, ExportFile, MonthView } from "@budget/core";
+import type { ExpenseView, ExportFile, MonthView, TransactionsView } from "@budget/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClient, ApiError } from "@/api/api-client";
 import { BudgetStore } from "@/state/budget-store";
 import * as edits from "@/state/commands/edit-commands";
+import { TransactionsStore } from "@/state/transactions-store";
 import { RemoveLineCommand } from "@/state/commands/structure-commands";
 import { SessionStore } from "@/state/session-store";
 import { StoreRegistry } from "@/state/store-registry";
@@ -16,7 +17,7 @@ function sample(): MonthView {
   return {
     period: P,
     rate: 200_000,
-    incomes: [{ id: 1, name: "Pay", expected: 100, position: 0 }],
+    incomes: [{ id: 1, name: "Pay", expected: 100, received: 0, linked: 0, position: 0 }],
     categories: [
       {
         id: 2,
@@ -33,13 +34,14 @@ function sample(): MonthView {
             assigned: 10,
             actual: 5,
             available: 5,
+            linked: 0,
             position: 0,
             totals,
           },
         ],
       },
     ],
-    totals: { ...totals, income: both, leftToAssign: both },
+    totals: { ...totals, income: both, received: both, leftToAssign: both },
   };
 }
 
@@ -196,17 +198,20 @@ describe("BudgetStore", () => {
 describe("TransferStore", () => {
   const file: ExportFile = {
     format: "budget-export",
-    version: 1,
+    version: 2,
     exportedAt: "2026-12-01T10:20:30.000Z",
     months: [],
+    accounts: [],
+    transactions: [],
+    rules: [],
   };
   function setup() {
     const api = new FakeApi();
     const stores = new StoreRegistry(api);
     const save = vi.fn();
     api.exportAll = vi.fn(async () => file);
-    api.previewImport = vi.fn(async () => ({ added: [], existing: [P] }));
-    api.importFile = vi.fn(async () => ({ added: [], replaced: [P], kept: [] }));
+    api.previewImport = vi.fn(async () => ({ added: [], existing: [P], newTransactions: 0 }));
+    api.importFile = vi.fn(async () => ({ added: [], replaced: [P], kept: [], transactions: 0 }));
     return { api, stores, save, transfer: new TransferStore(api, stores, save) };
   }
   const blob = new Blob([JSON.stringify(file)]);
@@ -310,5 +315,63 @@ describe("SessionStore", () => {
     answer(500, {});
     await session.check();
     expect(session.snapshot().status).toBe("failed");
+  });
+});
+
+describe("TransactionsStore", () => {
+  const view = (link: TransactionsView["transactions"][0]["link"] = null): TransactionsView => ({
+    period: P,
+    choices: {
+      expenses: [{ id: 3, name: "Rent", category: "Home", currency: "USD" }],
+      incomes: [],
+    },
+    transactions: [
+      {
+        id: 9,
+        date: "2026-12-02",
+        payee: "Landlord",
+        description: "RENT",
+        amount: 40_000,
+        category: "Bills",
+        account: { id: 1, name: "Checking", number: "2222", institution: "Bank" },
+        link,
+        suggestion: link ? null : { kind: "expense", id: 3 },
+      },
+    ],
+  });
+
+  it("shows a link at once, and keeps the server's answer", async () => {
+    const api = new ApiClient();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    api.transactions = async () => view();
+    api.linkTransaction = async (_id, link) => {
+      await gate;
+      return view(link);
+    };
+    const store = new TransactionsStore(P, api);
+    await store.load();
+    const saved = store.link(9, { kind: "expense", id: 3 });
+    expect(store.snapshot()).toMatchObject({ saving: true });
+    expect(store.snapshot().view!.transactions[0]).toMatchObject({
+      link: { kind: "expense", id: 3 },
+      suggestion: null,
+    });
+    release();
+    expect(await saved).toBe(true);
+    expect(store.snapshot()).toMatchObject({ saving: false, error: null });
+  });
+
+  it("puts a refused link back, and says why", async () => {
+    const api = new ApiClient();
+    api.transactions = async () => view();
+    api.acceptSuggestions = async () => {
+      throw new ApiError(409, "December 2026 has no budget yet.");
+    };
+    const store = new TransactionsStore(P, api);
+    await store.load();
+    expect(await store.acceptSuggestions()).toBe(false);
+    expect(store.snapshot().view!.transactions[0]!.link).toBeNull();
+    expect(store.snapshot().error).toBe("December 2026 has no budget yet.");
   });
 });

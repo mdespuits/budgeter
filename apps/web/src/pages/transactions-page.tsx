@@ -1,0 +1,336 @@
+import {
+  type LinkInput,
+  type LineChoices,
+  Money,
+  Period,
+  type TransactionView,
+  type TransactionsView,
+} from "@budget/core";
+import { Check, Landmark, ReceiptText, Sparkles, Trash2, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { CardHeading } from "@/components/card-heading";
+import { Confirm } from "@/components/confirm";
+import { ErrorBanner } from "@/components/error-banner";
+import { MonthNav } from "@/components/month-nav";
+import { PageHeader } from "@/components/page-header";
+import { Segmented } from "@/components/segmented";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { useApp, useObservable } from "@/lib/app-context";
+import type { TransactionsStore } from "@/state/transactions-store";
+
+const SHOWS = ["All", "Needs a line", "Linked", "Not budgeted"] as const;
+type Show = (typeof SHOWS)[number];
+
+export function TransactionsPage() {
+  const [search, setSearch] = useSearchParams();
+  const [today] = useState(() => Period.containing(new Date()));
+  const asked = search.get("period");
+  const period = asked && Period.PATTERN.test(asked) ? Period.parse(asked) : today;
+  const { stores } = useApp();
+  const store = stores.transactions(period.toString());
+  const { status, view, saving, error } = useObservable(store);
+  const accounts = useObservable(stores.accounts);
+
+  useEffect(() => void store.load(), [store]);
+  useEffect(() => void stores.accounts.load(), [stores]);
+
+  const show = (SHOWS as readonly string[]).includes(search.get("show") ?? "")
+    ? (search.get("show") as Show)
+    : "All";
+  const account = search.get("account") ?? "";
+  const line = search.get("line") ?? "";
+  const filter = (key: string, value: string) =>
+    setSearch((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      return next;
+    });
+
+  return (
+    <>
+      <PageHeader eyebrow="Transactions" title={period.label()}>
+        <MonthNav period={period} to={(p) => `/transactions?period=${p}`} />
+      </PageHeader>
+      {error && <ErrorBanner text={error} onDismiss={() => store.dismissError()} />}
+      {status === "loading" && <p className="text-muted-foreground">Loading…</p>}
+      {status === "failed" && (
+        <Button className="justify-self-start" onClick={() => store.load()}>
+          Try again
+        </Button>
+      )}
+      {view && (
+        <Ledger
+          view={view}
+          store={store}
+          show={show}
+          account={account}
+          line={line}
+          accounts={accounts.accounts.map((a) => ({ id: a.id, label: `${a.name} ••${a.number}` }))}
+          filter={filter}
+        />
+      )}
+      <p aria-live="polite" className="text-xs text-muted-foreground">
+        {saving ? "Saving…" : status === "ready" && !error ? "All changes saved" : ""}
+      </p>
+      <Accounts />
+    </>
+  );
+}
+
+function Ledger({
+  view,
+  store,
+  show,
+  account,
+  line,
+  accounts,
+  filter,
+}: {
+  view: TransactionsView;
+  store: TransactionsStore;
+  show: Show;
+  account: string;
+  line: string;
+  accounts: { id: number; label: string }[];
+  filter: (key: string, value: string) => void;
+}) {
+  const shown = view.transactions.filter(
+    (t) =>
+      (!account || String(t.account.id) === account) &&
+      (!line || (t.link && linkValue(t.link) === line)) &&
+      (show === "All" ||
+        (show === "Needs a line" && !t.link) ||
+        (show === "Linked" && t.link && t.link.kind !== "excluded") ||
+        (show === "Not budgeted" && t.link?.kind === "excluded")),
+  );
+  const open = view.transactions.filter((t) => !t.link).length;
+  const suggested = view.transactions.filter((t) => !t.link && t.suggestion).length;
+  const lineName = line && view.choices ? lineLabel(view.choices, line) : null;
+
+  return (
+    <Card className="gap-4 py-5">
+      <CardHeader className="grid gap-4 px-5">
+        <CardHeading
+          icon={ReceiptText}
+          tone="blue"
+          title={`${view.transactions.length} transactions`}
+        >
+          <span className="text-sm text-muted-foreground">{open} need a line</span>
+        </CardHeading>
+        {!view.choices && view.transactions.length > 0 && (
+          <p className="text-sm">
+            {Period.parse(view.period).label()} has no budget yet, so these can only be marked not
+            budgeted.{" "}
+            <Link className="font-medium underline" to={`/budget/${view.period}`}>
+              Set up {Period.parse(view.period).label()}
+            </Link>
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented
+            label="Show"
+            value={show}
+            options={SHOWS}
+            onChange={(v) => filter("show", v === "All" ? "" : v)}
+          />
+          <select
+            aria-label="Account"
+            className="h-8 rounded-full border bg-card px-3 text-xs"
+            value={account}
+            onChange={(event) => filter("account", event.target.value)}
+          >
+            <option value="">All accounts</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.label}
+              </option>
+            ))}
+          </select>
+          {lineName && (
+            <Button variant="outline" size="sm" onClick={() => filter("line", "")}>
+              {lineName} <X />
+            </Button>
+          )}
+          {suggested > 0 && (
+            <Button size="sm" className="ml-auto" onClick={() => store.acceptSuggestions()}>
+              <Sparkles /> Accept {suggested} {suggested === 1 ? "suggestion" : "suggestions"}
+            </Button>
+          )}
+        </div>
+      </CardHeader>
+      <CardContent className="px-0">
+        {view.transactions.length === 0 && (
+          <p className="px-5 text-sm text-muted-foreground">
+            No transactions in this month. Import a Rocket Money export on the{" "}
+            <Link className="underline" to="/data">
+              Data
+            </Link>{" "}
+            page.
+          </p>
+        )}
+        {view.transactions.length > 0 && shown.length === 0 && (
+          <p className="px-5 text-sm text-muted-foreground">Nothing matches these filters.</p>
+        )}
+        <ul className="divide-y">
+          {shown.map((transaction) => (
+            <Row
+              key={transaction.id}
+              transaction={transaction}
+              choices={view.choices}
+              store={store}
+            />
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Row({
+  transaction: t,
+  choices,
+  store,
+}: {
+  transaction: TransactionView;
+  choices: LineChoices | null;
+  store: TransactionsStore;
+}) {
+  const money = Money.of(Math.abs(t.amount), "USD").format();
+  const label = `${t.payee}, ${t.date}, ${t.amount < 0 ? "in" : "out"} ${money}`;
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-5 py-3 md:grid-cols-[5.5rem_minmax(0,1fr)_7rem_16rem_auto]">
+      <span className="text-xs text-muted-foreground tabular-nums md:text-sm">
+        {Period.parse(t.date.slice(0, 7)).label("short").split(" ")[0]} {Number(t.date.slice(8))}
+      </span>
+      <span className="col-start-1 row-start-2 min-w-0 md:col-start-auto md:row-start-auto">
+        <span className="block truncate font-medium">{t.payee || t.description}</span>
+        <span className="block truncate text-xs text-muted-foreground">
+          {t.account.name} ••{t.account.number} · {t.category}
+        </span>
+      </span>
+      <span
+        className={`col-start-2 row-start-1 text-right tabular-nums md:col-start-auto md:row-start-auto ${
+          t.amount < 0 ? "font-medium text-tone-green" : ""
+        }`}
+      >
+        {t.amount < 0 ? `+${money}` : money}
+      </span>
+      <div className="col-span-2 grid gap-1 md:col-span-1">
+        <select
+          aria-label={`Line for ${label}`}
+          className={`h-9 w-full rounded-lg border bg-card px-2 text-sm ${t.link ? "" : "border-tone-orange"}`}
+          value={t.link ? linkValue(t.link) : ""}
+          onChange={(event) => store.link(t.id, parseLink(event.target.value))}
+        >
+          <option value="">Needs a line</option>
+          {choices && choices.incomes.length > 0 && (
+            <optgroup label="Income">
+              {choices.incomes.map((income) => (
+                <option key={income.id} value={`income-${income.id}`}>
+                  {income.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {choices &&
+            groupByCategory(choices).map(([category, expenses]) => (
+              <optgroup key={category} label={category}>
+                {expenses.map((expense) => (
+                  <option key={expense.id} value={`expense-${expense.id}`}>
+                    {expense.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          <option value="excluded">Not budgeted (transfer)</option>
+        </select>
+        {t.suggestion && choices !== undefined && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="justify-self-start text-tone-blue"
+            onClick={() => store.link(t.id, t.suggestion)}
+          >
+            <Check /> {suggestionText(t.suggestion, choices)}
+          </Button>
+        )}
+      </div>
+      <Confirm
+        title="Delete this transaction?"
+        text={`${label}. Delete it only if it is a duplicate: importing the same file again brings back what is missing.`}
+        onConfirm={() => store.remove(t.id)}
+      >
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Delete ${label}`}
+          className="hidden md:inline-flex"
+        >
+          <Trash2 />
+        </Button>
+      </Confirm>
+    </li>
+  );
+}
+
+function Accounts() {
+  const { stores } = useApp();
+  const { accounts, error } = useObservable(stores.accounts);
+  if (accounts.length === 0 && !error) return null;
+  return (
+    <Card className="gap-4 py-5">
+      <CardHeader className="px-5">
+        <CardHeading icon={Landmark} tone="teal" title="Accounts" />
+      </CardHeader>
+      <CardContent className="px-5">
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        <ul className="grid gap-2 text-sm sm:grid-cols-2">
+          {accounts.map((a) => (
+            <li key={a.id} className="grid gap-0.5 rounded-xl border px-4 py-3">
+              <span className="font-medium">
+                {a.name} <span className="text-muted-foreground">••{a.number}</span>
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {a.institution} · {a.type || "Account"} · {a.transactions} transactions
+                {a.lastDate ? `, latest ${a.lastDate}` : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
+function linkValue(link: LinkInput): string {
+  return link.kind === "excluded" ? "excluded" : `${link.kind}-${link.id}`;
+}
+
+function parseLink(value: string): LinkInput | null {
+  if (value === "excluded") return { kind: "excluded" };
+  const match = /^(expense|income)-(\d+)$/.exec(value);
+  return match ? { kind: match[1] as "expense" | "income", id: Number(match[2]) } : null;
+}
+
+function lineLabel(choices: LineChoices, value: string): string | null {
+  const link = parseLink(value);
+  if (!link || link.kind === "excluded") return null;
+  const list = link.kind === "expense" ? choices.expenses : choices.incomes;
+  return list.find((line) => line.id === link.id)?.name ?? null;
+}
+
+function suggestionText(link: LinkInput, choices: LineChoices | null): string {
+  if (link.kind === "excluded") return "Not budgeted";
+  return `Use ${choices ? (lineLabel(choices, linkValue(link)) ?? "suggestion") : "suggestion"}`;
+}
+
+function groupByCategory(choices: LineChoices): [string, LineChoices["expenses"]][] {
+  const groups = new Map<string, LineChoices["expenses"]>();
+  for (const expense of choices.expenses) {
+    groups.set(expense.category, [...(groups.get(expense.category) ?? []), expense]);
+  }
+  return [...groups];
+}

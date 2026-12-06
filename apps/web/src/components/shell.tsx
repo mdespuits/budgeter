@@ -5,6 +5,7 @@ import {
   LogOut,
   type LucideIcon,
   Moon,
+  ReceiptText,
   Sun,
   WalletCards,
 } from "lucide-react";
@@ -31,6 +32,7 @@ export function Shell() {
   const destinations: Destination[] = [
     { to: `/?period=${period}`, label: "Overview", icon: LayoutGrid, end: true },
     { to: `/budget/${period}`, label: "Budget", icon: WalletCards },
+    { to: `/transactions?period=${period}`, label: "Transactions", icon: ReceiptText },
     { to: "/data", label: "Data", icon: ArrowDownUp },
   ];
 
@@ -86,7 +88,7 @@ export function Shell() {
 
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 grid auto-cols-fr grid-flow-col border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
         {destinations.map(({ to, label, icon: Icon, end }) => (
           <NavLink
