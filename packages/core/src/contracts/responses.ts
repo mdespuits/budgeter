@@ -30,8 +30,10 @@ export interface ExpenseView {
   assigned: number;
   actual: number;
   available: number;
-  /** How many transactions are linked. With any, `actual` is their total. */
+  /** How many bank transactions are linked. With any linked or `cash`, `actual` is their total. */
   linked: number;
+  /** How many cash purchases count here. */
+  cash: number;
   position: number;
   totals: TotalsView;
 }

@@ -3,6 +3,7 @@ import { type ConverterFactory, type Currency, type ExpenseSnapshot, Money } fro
 import { Collection, type Rel } from "@mikro-orm/core";
 import { Entity, ManyToOne, OneToMany, PrimaryKey, Property } from "@mikro-orm/decorators/legacy";
 import { BankTransaction } from "../../ledger/domain/bank-transaction.js";
+import { CashEntry } from "../../ledger/domain/cash-entry.js";
 import { BudgetNode } from "./budget-node.js";
 import { Category } from "./category.js";
 import { ConflictError } from "./errors.js";
@@ -40,6 +41,9 @@ export class Expense extends BudgetNode implements Positioned {
   @OneToMany({ entity: () => BankTransaction, mappedBy: "expenseLink" as never })
   private readonly transactions = new Collection<BankTransaction>(this);
 
+  @OneToMany({ entity: () => CashEntry, mappedBy: "expenseLink" as never })
+  private readonly cashSpent = new Collection<CashEntry>(this);
+
   constructor(
     category: Rel<Category>,
     name: string,
@@ -68,7 +72,7 @@ export class Expense extends BudgetNode implements Positioned {
     return Money.of(this.assignedMinor, this.currency);
   }
 
-  /** The total of linked transactions, or the amount typed when there are none. */
+  /** The total of linked transactions and cash, or the amount typed when there are none. */
   get actual(): Money {
     return this.actualIn(this.currency, this.category.month.converters);
   }
@@ -76,6 +80,16 @@ export class Expense extends BudgetNode implements Positioned {
   /** Transactions counted in the actual. */
   linked(): BankTransaction[] {
     return this.transactions.getItems(false);
+  }
+
+  /** Cash purchases counted in the actual. */
+  cash(): CashEntry[] {
+    return this.cashSpent.getItems(false);
+  }
+
+  /** Whether the actual comes from transactions and cash rather than what was typed. */
+  isTracked(): boolean {
+    return this.linked().length > 0 || this.cash().length > 0;
   }
 
   get available(): Money {
@@ -100,9 +114,9 @@ export class Expense extends BudgetNode implements Positioned {
   }
 
   recordActual(minor: number): void {
-    if (this.linked().length > 0) {
+    if (this.isTracked()) {
       throw new ConflictError(
-        `${this.name}'s actual comes from its transactions. Unlink them to type one.`,
+        `${this.name}'s actual comes from its transactions and cash. Unlink them to type one.`,
       );
     }
     this.actualMinor = Money.of(minor, this.currency).minor;
@@ -116,14 +130,14 @@ export class Expense extends BudgetNode implements Positioned {
     return converters.convert(this.assigned, currency);
   }
 
-  /** Each transaction is converted, then they are added, like every other total. */
+  /** Each transaction and cash purchase is converted, then they are added, like every other total. */
   actualIn(currency: Currency, converters: ConverterFactory): Money {
-    const linked = this.linked();
-    if (linked.length === 0) {
+    if (!this.isTracked()) {
       return converters.convert(Money.of(this.actualMinor, this.currency), currency);
     }
-    return linked.reduce(
-      (total, transaction) => total.plus(converters.convert(transaction.spent, currency)),
+    const amounts = [...this.linked().map((t) => t.spent), ...this.cash().map((e) => e.amount)];
+    return amounts.reduce(
+      (total, amount) => total.plus(converters.convert(amount, currency)),
       Money.zero(currency),
     );
   }
@@ -137,10 +151,20 @@ export class Expense extends BudgetNode implements Positioned {
     this.transactions.remove(transaction);
   }
 
-  /** Before the expense is deleted: its transactions are kept, unlinked. */
+  /** Called by the cash entry, which owns the link. */
+  attachCash(entry: CashEntry): void {
+    this.cashSpent.add(entry);
+  }
+
+  detachCash(entry: CashEntry): void {
+    this.cashSpent.remove(entry);
+  }
+
+  /** Before the expense is deleted: its transactions and cash are kept, unlinked. */
   release(): void {
-    // linked() is a copy, so unlinking while looping is safe.
+    // linked() and cash() are copies, so unlinking while looping is safe.
     for (const transaction of this.linked()) transaction.unlink();
+    for (const entry of this.cash()) entry.unlink();
   }
 
   /** Memento: everything entered for this expense. */

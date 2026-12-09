@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { type LinkInput, Money, Period } from "@budget/core";
+import { type Currency, type LinkInput, Money, Period } from "@budget/core";
 import type { Rel } from "@mikro-orm/core";
 import {
   Entity,
@@ -79,6 +79,13 @@ export class BankTransaction {
   @Property({ type: "boolean" })
   private excluded = false;
 
+  /** For a cash withdrawal: the cash that changed hands, above zero. Null otherwise. */
+  @Property({ type: "integer", fieldName: "cash_received", nullable: true })
+  private cashMinor: number | null = null;
+
+  @Property({ type: "text", fieldName: "cash_currency", nullable: true })
+  private cashCurrency: Currency | null = null;
+
   constructor(account: Rel<Account>, facts: TransactionFacts, occurrence: number) {
     this.account = account;
     this.date = facts.date;
@@ -137,7 +144,22 @@ export class BankTransaction {
   get link(): LinkInput | null {
     if (this.expenseLink) return { kind: "expense", id: this.expenseLink.id };
     if (this.incomeLink) return { kind: "income", id: this.incomeLink.id };
+    if (this.cash) return { kind: "cash" };
     return this.excluded ? { kind: "excluded" } : null;
+  }
+
+  /** For a cash withdrawal: the cash that changed hands. */
+  get cash(): Money | null {
+    return this.cashMinor === null || this.cashCurrency === null
+      ? null
+      : Money.of(this.cashMinor, this.cashCurrency);
+  }
+
+  /** What this does to the cash on hand: out of the bank is into the wallet. */
+  get cashChange(): Money | null {
+    const cash = this.cash;
+    if (!cash) return null;
+    return this.amount > 0 ? cash : Money.zero(cash.currency).minus(cash);
   }
 
   isUnassigned(): boolean {
@@ -164,12 +186,32 @@ export class BankTransaction {
     this.excluded = true;
   }
 
+  /**
+   * An ATM withdrawal, or cash paid in. It counts in no budget line. `received`
+   * is the cash that changed hands, which the bank's dollar amount does not say.
+   */
+  markAsCash(received: Money): void {
+    if (this.amount === 0) throw new ConflictError("A transaction of $0 moved no cash.");
+    this.unlink();
+    this.receive(received);
+  }
+
+  /** Corrects the cash that changed hands. */
+  receive(received: Money): void {
+    if (this.amount === 0) throw new ConflictError("A transaction of $0 moved no cash.");
+    if (received.minor <= 0) throw new ConflictError("Enter the cash received, above zero.");
+    this.cashMinor = received.minor;
+    this.cashCurrency = received.currency;
+  }
+
   unlink(): void {
     this.expenseLink?.detach(this);
     this.incomeLink?.detach(this);
     this.expenseLink = null;
     this.incomeLink = null;
     this.excluded = false;
+    this.cashMinor = null;
+    this.cashCurrency = null;
   }
 
   private requireSameMonth(period: Period): void {

@@ -1,5 +1,9 @@
 import type {
   AccountView,
+  CashReceived,
+  CashView,
+  CreateCashEntry,
+  UpdateCashEntry,
   LinkInput,
   StatementSummary,
   StatementUpload,
@@ -140,6 +144,26 @@ export class ApiClient {
 
   removeTransaction(id: number): Promise<TransactionsView> {
     return this.send("DELETE", `/transactions/${id}`);
+  }
+
+  cash(period: string): Promise<CashView> {
+    return this.send("GET", `/cash?period=${period}`);
+  }
+
+  addCash(body: CreateCashEntry): Promise<CashView> {
+    return this.send("POST", "/cash/entries", body);
+  }
+
+  updateCash(id: number, body: UpdateCashEntry): Promise<CashView> {
+    return this.send("PATCH", `/cash/entries/${id}`, body);
+  }
+
+  removeCash(id: number): Promise<CashView> {
+    return this.send("DELETE", `/cash/entries/${id}`);
+  }
+
+  receiveCash(transactionId: number, body: CashReceived): Promise<CashView> {
+    return this.send("PATCH", `/cash/withdrawals/${transactionId}`, body);
   }
 
   private async send<T>(method: string, path: string, body?: object): Promise<T> {

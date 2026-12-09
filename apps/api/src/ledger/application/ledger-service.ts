@@ -1,6 +1,7 @@
 import {
   type AccountView,
   type LinkInput,
+  Money,
   Period,
   type StatementSummary,
   type StatementUpload,
@@ -97,11 +98,26 @@ export class LedgerService {
 
   private apply(transaction: BankTransaction, input: LinkInput, month: Month | null): void {
     if (input.kind === "excluded") return transaction.exclude();
+    if (input.kind === "cash") {
+      // Already a withdrawal: keep the cash the person said they received.
+      if (transaction.cash) return;
+      return transaction.markAsCash(this.estimate(transaction, month));
+    }
     if (!month) {
       throw new ConflictError(`${transaction.period.label()} has no budget yet.`);
     }
     if (input.kind === "expense") transaction.linkToExpense(month.expense(input.id));
     else transaction.linkToIncome(month.income(input.id));
+  }
+
+  /**
+   * A first guess at the cash received: pesos at the month's rate, or dollars
+   * when the month has no budget. The bank's amount includes its fees, so the
+   * person corrects it on the Cash page.
+   */
+  private estimate(transaction: BankTransaction, month: Month | null): Money {
+    const charged = Money.of(Math.abs(transaction.amount), "USD");
+    return month ? month.converters.convert(charged, "MXN") : charged;
   }
 
   /** The newest choice for this payee and category wins. */

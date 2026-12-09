@@ -39,6 +39,7 @@ export class RuleSuggester extends Suggester {
     const rule = this.byValue.get(LinkRule.normalize(transaction[this.kind]));
     if (!rule) return null;
     if (rule.line === "excluded") return { kind: "excluded" };
+    if (rule.line === "cash") return transaction.amount > 0 ? { kind: "cash" } : null;
     // The line must exist in this transaction's own month.
     const line =
       rule.line === "expense" ? month?.expenseByKey(rule.key) : month?.incomeByKey(rule.key);

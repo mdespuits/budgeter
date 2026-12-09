@@ -5,6 +5,7 @@ A monthly budget in dollars and pesos. Each month stands alone, with its own exc
 - Expected income is in USD. Each expense is in USD or MXN, with an assigned and an actual amount.
 - Switch the totals between USD and MXN at any time.
 - Copy a month into the next one: everything comes along except actuals.
+- Mark ATM withdrawals as cash, log what you spend in cash against budget lines, and see the cash you have on hand.
 - The dashboard shows the month's totals, categories, overspending and a 12-month trend.
 
 On your machine it has no login, so don't expose it to a network. Hosted, it needs a password.
@@ -59,6 +60,10 @@ docker compose -f docker-compose.dev.yml up --build
 **Data** in the top menu saves every month to one JSON file, and loads one back. Importing shows what it will do first. Months you already have are kept unless you choose to replace them, and months not in the file are never touched.
 
 The file is not encrypted and holds your real figures. `.gitignore` skips `budget-export*.json`, but keep it outside this folder.
+
+## Cash
+
+On **Transactions**, choose **Cash withdrawal** for an ATM withdrawal. It counts in no budget line. On **Cash**, enter the cash the ATM actually gave, then log each cash purchase and the line it counts in. Cash on hand is kept in pesos and dollars separately, across months. Use **Added cash** for cash you already had. Bank fees and exchange-rate differences between the dollars charged and the cash received are not budgeted anywhere.
 
 ## Back up
 

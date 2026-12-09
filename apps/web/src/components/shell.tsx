@@ -1,6 +1,7 @@
 import { CURRENCIES, Period } from "@budget/core";
 import {
   ArrowDownUp,
+  Banknote,
   LayoutGrid,
   LogOut,
   type LucideIcon,
@@ -34,6 +35,7 @@ export function Shell() {
     { to: `/?period=${period}`, label: "Overview", icon: LayoutGrid, end: true },
     { to: `/budget/${period}`, label: "Budget", icon: WalletCards },
     { to: `/transactions?period=${period}`, label: "Transactions", icon: ReceiptText },
+    { to: `/cash?period=${period}`, label: "Cash", icon: Banknote },
     { to: "/trips", label: "Trips", icon: Plane },
     { to: "/data", label: "Data", icon: ArrowDownUp },
   ];

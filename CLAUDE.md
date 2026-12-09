@@ -42,6 +42,13 @@ Planned for transaction import: an Adapter per bank format, Template Method for 
 - Copying keeps the rate, income, categories, expenses, assigned amounts and `key`s, and zeroes actuals. It refuses a month that has any lines.
 - `key` identifies the same category or expense across months.
 
+## Cash
+
+- Cash is not budgeted. An ATM withdrawal is a transaction linked as `cash`: it counts in no line and records the cash actually received, guessed in pesos at the month's rate until corrected.
+- A cash entry is `spent` (optionally counted in an expense of its own month) or `added`. Spent cash adds to that expense's actual like a linked transaction, so its typed actual is locked.
+- `Wallet` sums cash on hand per currency across all months and never converts. It can go negative.
+- Moving an entry to another month keeps its line by `key` there, or drops the line.
+
 ## Export and import
 
 - The file format is `packages/core/src/contracts/transfer.ts`. A new stored field must be added to the snapshots. If old files could no longer be read, raise `EXPORT_VERSION` and keep reading the old one.

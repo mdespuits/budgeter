@@ -1,7 +1,8 @@
-import type { ExpenseView, ExportFile, MonthView, TransactionsView } from "@budget/core";
+import type { CashView, ExpenseView, ExportFile, MonthView, TransactionsView } from "@budget/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClient, ApiError } from "@/api/api-client";
 import { BudgetStore } from "@/state/budget-store";
+import { CashStore } from "@/state/cash-store";
 import * as edits from "@/state/commands/edit-commands";
 import { TransactionsStore } from "@/state/transactions-store";
 import { RemoveLineCommand } from "@/state/commands/structure-commands";
@@ -35,6 +36,7 @@ function sample(): MonthView {
             actual: 5,
             available: 5,
             linked: 0,
+            cash: 0,
             position: 0,
             totals,
           },
@@ -198,20 +200,32 @@ describe("BudgetStore", () => {
 describe("TransferStore", () => {
   const file: ExportFile = {
     format: "budget-export",
-    version: 2,
+    version: 3,
     exportedAt: "2026-12-01T10:20:30.000Z",
     months: [],
     accounts: [],
     transactions: [],
     rules: [],
+    cash: [],
   };
   function setup() {
     const api = new FakeApi();
     const stores = new StoreRegistry(api);
     const save = vi.fn();
     api.exportAll = vi.fn(async () => file);
-    api.previewImport = vi.fn(async () => ({ added: [], existing: [P], newTransactions: 0 }));
-    api.importFile = vi.fn(async () => ({ added: [], replaced: [P], kept: [], transactions: 0 }));
+    api.previewImport = vi.fn(async () => ({
+      added: [],
+      existing: [P],
+      newTransactions: 0,
+      newCash: 0,
+    }));
+    api.importFile = vi.fn(async () => ({
+      added: [],
+      replaced: [P],
+      kept: [],
+      transactions: 0,
+      cash: 0,
+    }));
     return { api, stores, save, transfer: new TransferStore(api, stores, save) };
   }
   const blob = new Blob([JSON.stringify(file)]);
@@ -333,6 +347,7 @@ describe("TransactionsStore", () => {
         description: "RENT",
         amount: 40_000,
         category: "Bills",
+        cash: null,
         account: { id: 1, name: "Checking", number: "2222", institution: "Bank" },
         link,
         suggestion: link ? null : { kind: "expense", id: 3 },
@@ -373,5 +388,75 @@ describe("TransactionsStore", () => {
     expect(await store.acceptSuggestions()).toBe(false);
     expect(store.snapshot().view!.transactions[0]!.link).toBeNull();
     expect(store.snapshot().error).toBe("December 2026 has no budget yet.");
+  });
+});
+
+describe("CashStore", () => {
+  const amounts = { USD: 0, MXN: 0 };
+  const cashView = (period = P): CashView => ({
+    period,
+    onHand: { USD: 0, MXN: 50_000 },
+    withdrawn: amounts,
+    spent: amounts,
+    added: amounts,
+    withdrawals: [],
+    entries: [
+      {
+        id: 4,
+        kind: "spent",
+        date: `${period}-05`,
+        description: "Tacos",
+        amount: 15_000,
+        currency: "MXN",
+        expense: null,
+      },
+    ],
+    expenses: [{ id: 3, name: "Rent", category: "Home", currency: "USD" }],
+  });
+  function setup() {
+    const api = new ApiClient();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    api.cash = vi.fn(async (period: string) => cashView(period));
+    api.updateCash = vi.fn(async () => {
+      await gate;
+      return {
+        ...cashView(),
+        entries: [{ ...cashView().entries[0]!, expense: { id: 3, name: "Rent" } }],
+      };
+    });
+    return { api, release, store: new CashStore(P, api) };
+  }
+
+  it("shows a new line at once, then the server's totals", async () => {
+    const { store, release } = setup();
+    await store.load();
+    const saved = store.update(4, { expenseId: 3 });
+    expect(store.snapshot()).toMatchObject({
+      saving: true,
+      view: { entries: [{ expense: { id: 3, name: "Rent" } }] },
+    });
+    release();
+    expect(await saved).toBe(true);
+    expect(store.snapshot()).toMatchObject({ saving: false, error: null });
+  });
+
+  it("puts a refused change back, and says why", async () => {
+    const { api, store } = setup();
+    await store.load();
+    api.removeCash = async () => {
+      throw new ApiError(409, "Refused");
+    };
+    expect(await store.remove(4)).toBe(false);
+    expect(store.snapshot()).toMatchObject({ error: "Refused", view: { entries: [{ id: 4 }] } });
+  });
+
+  it("stays on its month when an entry moves to another one", async () => {
+    const { api, store } = setup();
+    await store.load();
+    api.updateCash = vi.fn(async () => cashView("2027-01"));
+    await store.update(4, { date: "2027-01-02" });
+    expect(store.snapshot().view?.period).toBe(P);
+    expect(api.cash).toHaveBeenCalledTimes(2);
   });
 });

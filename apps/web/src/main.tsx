@@ -7,6 +7,7 @@ import { AppContext } from "@/lib/app-context";
 import { BudgetPage } from "@/pages/budget-page";
 import { DashboardPage } from "@/pages/dashboard-page";
 import { TransactionsPage } from "@/pages/transactions-page";
+import { CashPage } from "@/pages/cash-page";
 import { DataPage } from "@/pages/data-page";
 import { TripPage } from "@/pages/trip-page";
 import { TripsPage } from "@/pages/trips-page";
@@ -36,6 +37,7 @@ const router = createBrowserRouter([
       { index: true, element: <DashboardPage /> },
       { path: "budget/:period", element: <BudgetPage /> },
       { path: "transactions", element: <TransactionsPage /> },
+      { path: "cash", element: <CashPage /> },
       { path: "trips", element: <TripsPage /> },
       { path: "trips/:id", element: <TripPage /> },
       { path: "data", element: <DataPage /> },

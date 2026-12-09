@@ -79,10 +79,10 @@ function Review({
   const count = preview.added.length + replace.length;
   const button = (
     <Button
-      disabled={busy || count + preview.newTransactions === 0}
+      disabled={busy || count + preview.newTransactions + preview.newCash === 0}
       onClick={replace.length ? undefined : run}
     >
-      Import {count > 0 ? months(count) : "transactions"}
+      Import {count > 0 ? months(count) : "new items"}
     </Button>
   );
 
@@ -96,9 +96,9 @@ function Review({
       {preview.newTransactions > 0 && (
         <p>{preview.newTransactions} transactions not here yet will be added, with their links.</p>
       )}
-      {preview.added.length + preview.existing.length === 0 && preview.newTransactions === 0 && (
-        <p>Nothing in this file is new.</p>
-      )}
+      {preview.newCash > 0 && <p>{preview.newCash} cash entries not here yet will be added.</p>}
+      {preview.added.length + preview.existing.length === 0 &&
+        preview.newTransactions + preview.newCash === 0 && <p>Nothing in this file is new.</p>}
       {preview.existing.length > 0 && (
         <fieldset className="grid gap-1">
           <legend className="mb-1">
@@ -147,6 +147,7 @@ function Outcome({ result }: { result: ImportResult }) {
       {result.replaced.length > 0 && <p>Replaced: {labels(result.replaced)}</p>}
       {result.kept.length > 0 && <p>Kept as they were: {labels(result.kept)}</p>}
       {result.transactions > 0 && <p>Transactions added: {result.transactions}</p>}
+      {result.cash > 0 && <p>Cash entries added: {result.cash}</p>}
     </div>
   );
 }

@@ -55,15 +55,24 @@ export function ExpenseRow({
         />
       </Labeled>
       <Labeled text="Actual">
-        {expense.linked > 0 ? (
+        {expense.linked + expense.cash > 0 ? (
           <span className="flex h-9 flex-col justify-center text-sm xl:items-end">
             <Amount minor={expense.actual} currency={expense.currency} />
-            <Link
-              className="text-xs text-muted-foreground underline"
-              to={`/transactions?period=${period}&line=expense-${expense.id}`}
-            >
-              {expense.linked} {expense.linked === 1 ? "transaction" : "transactions"}
-            </Link>
+            <span className="flex gap-2 text-xs text-muted-foreground">
+              {expense.linked > 0 && (
+                <Link
+                  className="underline"
+                  to={`/transactions?period=${period}&line=expense-${expense.id}`}
+                >
+                  {expense.linked} {expense.linked === 1 ? "transaction" : "transactions"}
+                </Link>
+              )}
+              {expense.cash > 0 && (
+                <Link className="underline" to={`/cash?period=${period}`}>
+                  {expense.cash} cash
+                </Link>
+              )}
+            </span>
           </span>
         ) : (
           <MoneyField

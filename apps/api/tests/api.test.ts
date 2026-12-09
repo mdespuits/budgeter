@@ -1,7 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { exportFileSchema, type MonthView, type TransactionsView } from "@budget/core";
+import {
+  type CashView,
+  exportFileSchema,
+  type MonthView,
+  type TransactionsView,
+} from "@budget/core";
 import { LockWaitTimeoutException } from "@mikro-orm/core";
 import { MikroORM } from "@mikro-orm/libsql";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -31,7 +36,9 @@ async function start() {
       AppModule.create({ database: { path: join(dir, "test.db") }, access: new OpenAccess() }),
     ],
   }).compile();
-  app = module.createNestApplication<NestExpressApplication>({ logger: false });
+  app = module.createNestApplication<NestExpressApplication>({
+    logger: process.env.LOG ? ["error"] : false,
+  });
   AppModule.configure(app);
   await app.init();
 }
@@ -294,6 +301,7 @@ describe("export and import", () => {
       added: ["2026-12", "2027-01"],
       existing: [],
       newTransactions: 0,
+      newCash: 0,
     });
     expect(await lines()).toBe("0,0,0,0");
 
@@ -328,6 +336,7 @@ describe("export and import", () => {
       replaced: [],
       kept: ["2026-12"],
       transactions: 0,
+      cash: 0,
     });
     expect((await call("get", D)).rate).toBe(170_000);
 
@@ -336,6 +345,7 @@ describe("export and import", () => {
       replaced: ["2026-12"],
       kept: [],
       transactions: 0,
+      cash: 0,
     });
     expect((await call("get", D)).rate).toBe(200_000);
     expect(await call("get", "/months/2027-01")).toEqual(january);
@@ -359,7 +369,7 @@ describe("export and import", () => {
 
   it.each([
     ["another format", (f: any) => (f.format = "other"), "not a budget export"],
-    ["a newer version", (f: any) => (f.version = 3), "version is not supported"],
+    ["a newer version", (f: any) => (f.version = 4), "version is not supported"],
     ["a month twice", (f: any) => f.months.push(f.months[0]), "month appears twice"],
     ["a negative amount", (f: any) => (f.months[0].incomes[0].expected = -1), "months.0.incomes.0"],
     ["a fraction", (f: any) => (f.months[0].incomes[0].expected = 1.5), "months.0.incomes.0"],
@@ -686,7 +696,7 @@ describe("linking transactions", () => {
     await link(find(view, "Card Payment").id, { kind: "excluded" });
     const file = await call("get", "/export");
     expect(file).toMatchObject({
-      version: 2,
+      version: 3,
       accounts: { length: 2 },
       transactions: { length: 7 },
     });
@@ -730,5 +740,200 @@ describe("linking transactions", () => {
       added: ["2026-10"],
     });
     expect((await call("get", "/months/2026-10")).incomes[0].name).toBe("Pay");
+  });
+});
+
+describe("cash", () => {
+  const ATM = row("2026-12-04", "bank", "ATM Centro", "51.25", "ATM WITHDRAWAL 0042", "Cash & ATM");
+  async function ready() {
+    const month = await seed();
+    await call("post", "/statements", upload([ATM, ...DECEMBER]));
+    const [rent, market] = month.categories[0]!.expenses;
+    return { rent: rent!, market: market!, atm: find(await transactions(), "ATM Centro") };
+  }
+  const cash = (period = "2026-12"): Promise<CashView> => call("get", `/cash?period=${period}`);
+  const spend = (body: object, status = 201) =>
+    call(
+      "post",
+      "/cash/entries",
+      { kind: "spent", currency: "MXN", expenseId: null, ...body },
+      status,
+    );
+  const markCash = (id: number) => call("patch", `/transactions/${id}`, { link: { kind: "cash" } });
+
+  it("counts a withdrawal in no line, and fills cash on hand with what the ATM gave", async () => {
+    const { atm } = await ready();
+    const before: MonthView = await call("get", D);
+    const view: TransactionsView = await markCash(atm.id);
+    // $51.25 at 20 pesos is guessed until corrected.
+    expect(find(view, "ATM Centro")).toMatchObject({
+      link: { kind: "cash" },
+      cash: { received: 102_500, currency: "MXN" },
+    });
+    expect((await call("get", D)).totals).toEqual(before.totals);
+
+    // The bank took fees, so the ATM gave MX$1,000.
+    const after: CashView = await call("patch", `/cash/withdrawals/${atm.id}`, {
+      received: 100_000,
+      currency: "MXN",
+    });
+    expect(after).toMatchObject({
+      onHand: { MXN: 100_000, USD: 0 },
+      withdrawn: { MXN: 100_000, USD: 0 },
+      withdrawals: [{ id: atm.id, charged: 5_125, received: 100_000, currency: "MXN" }],
+    });
+    // Choosing cash again keeps the corrected amount.
+    await markCash(atm.id);
+    expect((await cash()).onHand.MXN).toBe(100_000);
+  });
+
+  it("takes cash spent off what is on hand and counts it in its line, converted", async () => {
+    const { atm, rent, market } = await ready();
+    await markCash(atm.id);
+    await call("patch", `/cash/withdrawals/${atm.id}`, { received: 100_000, currency: "MXN" });
+    await spend({ date: "2026-12-05", description: "Tacos", amount: 15_000, expenseId: market.id });
+    await spend({ date: "2026-12-06", description: "Taxi", amount: 8_000, expenseId: rent.id });
+    const view = await spend({ date: "2026-12-07", description: "Tip", amount: 2_000 });
+    expect(view).toMatchObject({
+      onHand: { MXN: 75_000 },
+      spent: { MXN: 25_000 },
+      entries: [
+        { description: "Tip", expense: null },
+        { description: "Taxi", expense: { id: rent.id, name: "Rent" } },
+        { description: "Tacos", expense: { id: market.id } },
+      ],
+    });
+
+    const month: MonthView = await call("get", D);
+    const [r, m] = month.categories[0]!.expenses;
+    // Typed actuals give way to what was tracked: MX$80 is $4 at 20 pesos.
+    expect([r!.actual, r!.cash, r!.linked]).toEqual([400, 1, 0]);
+    expect([m!.actual, m!.cash]).toEqual([15_000, 1]);
+    await call("patch", `${D}/expenses/${market.id}`, { actual: 1 }, 409);
+  });
+
+  it("adds cash already on hand, keeps dollars and pesos apart, and lets it go negative", async () => {
+    await ready();
+    await call("post", "/cash/entries", {
+      kind: "added",
+      date: "2026-12-01",
+      description: "Already in my wallet",
+      amount: 5_000,
+      currency: "USD",
+      expenseId: null,
+    });
+    const view = await spend({ date: "2026-12-02", description: "Market", amount: 30_000 });
+    expect(view).toMatchObject({ onHand: { USD: 5_000, MXN: -30_000 }, added: { USD: 5_000 } });
+  });
+
+  it("keeps a line only in the entry's own month, moving it by key when the date changes", async () => {
+    const { market } = await ready();
+    await call("post", `${D}/copy`);
+    const january: MonthView = await call("get", "/months/2027-01");
+    const janMarket = january.categories[0]!.expenses[1]!;
+    const tacos = (
+      await spend({ date: "2026-12-05", description: "Tacos", amount: 1_000, expenseId: market.id })
+    ).entries[0]!;
+    await spend({ date: "2027-01-05", description: "X", amount: 1, expenseId: market.id }, 404);
+
+    const moved: CashView = await call("patch", `/cash/entries/${tacos.id}`, {
+      date: "2027-01-02",
+    });
+    expect(moved.period).toBe("2027-01");
+    expect(moved.entries[0]!.expense).toEqual({ id: janMarket.id, name: "Market" });
+    expect((await call("get", D)).categories[0].expenses[1].cash).toBe(0);
+
+    const edited: CashView = await call("patch", `/cash/entries/${tacos.id}`, {
+      amount: 2_000,
+      currency: "USD",
+      description: "Tacos and drinks",
+      expenseId: null,
+    });
+    expect(edited.entries[0]).toMatchObject({
+      amount: 2_000,
+      currency: "USD",
+      description: "Tacos and drinks",
+      expense: null,
+    });
+    expect(edited.onHand.USD).toBe(-2_000);
+  });
+
+  it.each([
+    ["no amount", { amount: 0 }, "above zero"],
+    ["an impossible day", { date: "2026-02-30" }, "not in the calendar"],
+    ["added cash in a line", { kind: "added", expenseId: 1 }, "Only spending"],
+    ["a blank description", { description: "  " }, "what it was for"],
+  ])("refuses %s", async (_, change, message) => {
+    await ready();
+    const body = { date: "2026-12-05", description: "X", amount: 1, ...change };
+    expect((await spend(body, 400)).message).toContain(message);
+    expect(await count("cash_entry")).toBe(0);
+  });
+
+  it("refuses to correct the cash of a transaction that is not a withdrawal", async () => {
+    const { atm } = await ready();
+    const body = { received: 1, currency: "MXN" };
+    await call("patch", `/cash/withdrawals/${atm.id}`, body, 409);
+  });
+
+  it("suggests cash for the same ATM next month", async () => {
+    const { atm } = await ready();
+    await markCash(atm.id);
+    await call(
+      "post",
+      "/statements",
+      upload([row("2027-01-04", "bank", "ATM Centro", "40", "ATM WITHDRAWAL 0077", "Cash & ATM")]),
+    );
+    expect(find(await transactions("2027-01"), "ATM Centro").suggestion).toEqual({ kind: "cash" });
+    await call("post", "/transactions/accept", { period: "2027-01" }, 200);
+    // No budget for January, so the guess stays in dollars.
+    expect((await cash("2027-01")).withdrawals[0]).toMatchObject({
+      received: 4_000,
+      currency: "USD",
+    });
+  });
+
+  it("keeps cash entries, without a line, when their expense or month is deleted", async () => {
+    const { market } = await ready();
+    await spend({ date: "2026-12-05", description: "Tacos", amount: 1_000, expenseId: market.id });
+    await call("delete", `${D}/expenses/${market.id}`);
+    expect((await cash()).entries[0]!.expense).toBeNull();
+    await call("delete", D, undefined, 204);
+    expect(await count("cash_entry")).toBe(1);
+  });
+
+  it("deletes an entry, giving the cash back", async () => {
+    await ready();
+    const view = await spend({ date: "2026-12-05", description: "Tacos", amount: 1_000 });
+    const after: CashView = await call("delete", `/cash/entries/${view.entries[0]!.id}`);
+    expect([after.entries, after.onHand.MXN]).toEqual([[], 0]);
+  });
+
+  it("exports cash and withdrawals, and imports them once into an empty database", async () => {
+    const { atm, market } = await ready();
+    await markCash(atm.id);
+    await call("patch", `/cash/withdrawals/${atm.id}`, { received: 100_000, currency: "MXN" });
+    await spend({ date: "2026-12-05", description: "Tacos", amount: 15_000, expenseId: market.id });
+    const file = await call("get", "/export");
+    expect(file.version).toBe(3);
+    const before = await cash();
+    const month = await call("get", D);
+
+    await app.close();
+    rmSync(dir, { recursive: true });
+    dir = mkdtempSync(join(tmpdir(), "budget-test-"));
+    await start();
+    expect(await call("post", "/import/preview", file, 200)).toMatchObject({ newCash: 1 });
+    expect(await call("post", "/import", { file, replace: [] }, 200)).toMatchObject({ cash: 1 });
+    expect(await call("post", "/import", { file, replace: [] }, 200)).toMatchObject({ cash: 0 });
+    const strip = (v: CashView) => ({
+      ...v,
+      // Ids are new in the new database.
+      withdrawals: v.withdrawals.map((w) => ({ ...w, id: 0 })),
+      entries: v.entries.map((e) => ({ ...e, id: 0, expense: e.expense?.name ?? null })),
+      expenses: null,
+    });
+    expect(strip(await cash())).toEqual(strip(before));
+    expect((await call("get", D)).totals).toEqual(month.totals);
   });
 });

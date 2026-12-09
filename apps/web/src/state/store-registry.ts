@@ -1,5 +1,6 @@
 import type { ApiClient } from "@/api/api-client";
 import { BudgetStore } from "./budget-store";
+import { CashStore } from "./cash-store";
 import { AccountsStore } from "./accounts-store";
 import { DashboardStore } from "./dashboard-store";
 import { TransactionsStore } from "./transactions-store";
@@ -10,6 +11,7 @@ export class StoreRegistry {
   readonly accounts: AccountsStore;
   private readonly ledgers = new Map<string, TransactionsStore>();
   private readonly budgets = new Map<string, BudgetStore>();
+  private readonly wallets = new Map<string, CashStore>();
 
   constructor(private readonly api: ApiClient) {
     this.dashboard = new DashboardStore(api);
@@ -34,9 +36,20 @@ export class StoreRegistry {
     return store;
   }
 
+  cash(period: string): CashStore {
+    let store = this.wallets.get(period);
+    if (!store) {
+      store = new CashStore(period, this.api);
+      this.wallets.set(period, store);
+    }
+    return store;
+  }
+
   async settled(): Promise<void> {
     await Promise.all(
-      [...this.budgets.values(), ...this.ledgers.values()].map((store) => store.settled()),
+      [...this.budgets.values(), ...this.ledgers.values(), ...this.wallets.values()].map((store) =>
+        store.settled(),
+      ),
     );
   }
 
@@ -44,6 +57,7 @@ export class StoreRegistry {
   forget(): void {
     this.budgets.clear();
     this.ledgers.clear();
+    this.wallets.clear();
   }
 
   async hasMonth(period: string): Promise<boolean> {

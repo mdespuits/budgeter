@@ -53,6 +53,10 @@ export class LedgerPresenter {
         institution: account.institution,
       },
       link,
+      cash: transaction.cash && {
+        received: transaction.cash.minor,
+        currency: transaction.cash.currency,
+      },
       suggestion: link ? null : suggester.suggest(transaction, month),
     };
   }

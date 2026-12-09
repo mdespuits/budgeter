@@ -60,6 +60,7 @@ export class MonthPresenter {
       actual: expense.actual.minor,
       available: expense.available.minor,
       linked: expense.linked().length,
+      cash: expense.cash().length,
       position: expense.position,
       totals: this.totals(expense, month),
     };

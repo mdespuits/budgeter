@@ -2,6 +2,7 @@ import type { Period } from "@budget/core";
 import type { MonthRepository } from "../../budget/domain/month-repository.js";
 import type { Account } from "./account.js";
 import type { BankTransaction } from "./bank-transaction.js";
+import type { CashEntry } from "./cash-entry.js";
 import type { LinkRule } from "./link-rule.js";
 
 export interface StoredKey {
@@ -21,7 +22,11 @@ export abstract class LedgerRepository {
   abstract inMonth(period: Period): Promise<BankTransaction[]>;
   abstract all(): Promise<BankTransaction[]>;
   abstract rules(): Promise<LinkRule[]>;
-  abstract add(entity: Account | BankTransaction | LinkRule): void;
-  abstract remove(transaction: BankTransaction): void;
+  /** Every transaction marked as a cash withdrawal, in every month. */
+  abstract withdrawals(): Promise<BankTransaction[]>;
+  abstract cashEntries(): Promise<CashEntry[]>;
+  abstract findCash(id: number): Promise<CashEntry | null>;
+  abstract add(entity: Account | BankTransaction | LinkRule | CashEntry): void;
+  abstract remove(entity: BankTransaction | CashEntry): void;
   abstract flush(): Promise<void>;
 }

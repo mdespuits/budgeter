@@ -48,7 +48,14 @@ export class TransactionsStore extends Observable<TransactionsState> {
       preview: (view) => ({
         ...view,
         transactions: view.transactions.map((t) =>
-          t.id === id ? { ...t, link, suggestion: link ? null : t.suggestion } : t,
+          t.id === id
+            ? {
+                ...t,
+                link,
+                suggestion: link ? null : t.suggestion,
+                cash: link?.kind === "cash" ? t.cash : null,
+              }
+            : t,
         ),
       }),
       run: () => this.api.linkTransaction(id, link),

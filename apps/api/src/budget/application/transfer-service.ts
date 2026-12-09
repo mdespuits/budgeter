@@ -5,13 +5,16 @@ import {
   type ImportPreview,
   type ImportRequest,
   type ImportResult,
+  type CashEntrySnapshot,
   type LinkSnapshot,
+  Money,
   Period,
   type TransactionSnapshot,
 } from "@budget/core";
 import { Injectable } from "@nestjs/common";
 import { Account } from "../../ledger/domain/account.js";
 import { BankTransaction } from "../../ledger/domain/bank-transaction.js";
+import { CashEntry } from "../../ledger/domain/cash-entry.js";
 import { LedgerRepository } from "../../ledger/domain/ledger-repository.js";
 import { LinkRule } from "../../ledger/domain/link-rule.js";
 import { Month } from "../domain/month.js";
@@ -40,6 +43,15 @@ export class TransferService {
         line: rule.line,
         key: rule.key,
       })),
+      cash: (await ledger.cashEntries()).toReversed().map((entry): CashEntrySnapshot => ({
+        key: entry.key,
+        kind: entry.kind,
+        date: entry.date,
+        description: entry.description,
+        amount: entry.amount.minor,
+        currency: entry.amount.currency,
+        expense: entry.expense?.key ?? null,
+      })),
     }));
   }
 
@@ -52,6 +64,7 @@ export class TransferService {
         added: periods.filter((period) => !here.has(period)),
         existing: periods.filter((period) => here.has(period)),
         newTransactions: file.transactions.filter((t) => !stored.has(this.keyOf(t))).length,
+        newCash: file.cash.length - (await this.knownCash(ledger, file)).size,
       };
     });
   }
@@ -63,7 +76,13 @@ export class TransferService {
    */
   import({ file, replace }: ImportRequest): Promise<ImportResult> {
     return this.ledger.transaction(async (ledger) => {
-      const result: ImportResult = { added: [], replaced: [], kept: [], transactions: 0 };
+      const result: ImportResult = {
+        added: [],
+        replaced: [],
+        kept: [],
+        transactions: 0,
+        cash: 0,
+      };
       const months = ledger.months;
       // Asked once: a query per month is slow against a remote database.
       const here = new Set((await months.periods()).map(String));
@@ -90,6 +109,7 @@ export class TransferService {
       await months.flush();
 
       result.transactions = await this.restoreLedger(ledger, file);
+      result.cash = await this.restoreCash(ledger, file);
       await ledger.flush();
       return result;
     });
@@ -135,15 +155,60 @@ export class TransferService {
         added++;
       }
       if (transaction.isUnassigned() && snapshot.link) {
-        this.relink(transaction, snapshot.link, months.get(snapshot.date.slice(0, 7)));
+        this.relink(
+          transaction,
+          snapshot.link,
+          months.get(snapshot.date.slice(0, 7)),
+          snapshot.cash,
+        );
       }
     }
     return added;
   }
 
+  /** Entries already stored, by key, are kept as they are. */
+  private async restoreCash(ledger: LedgerRepository, file: ExportFile): Promise<number> {
+    const known = await this.knownCash(ledger, file);
+    const months = new Map((await ledger.months.all()).map((m) => [m.period.toString(), m]));
+    let added = 0;
+    for (const snapshot of file.cash) {
+      if (known.has(snapshot.key)) continue;
+      const entry = new CashEntry(
+        snapshot.kind,
+        {
+          date: snapshot.date,
+          description: snapshot.description,
+          amount: Money.of(snapshot.amount, snapshot.currency),
+        },
+        snapshot.key,
+      );
+      const line = snapshot.expense
+        ? months.get(snapshot.date.slice(0, 7))?.expenseByKey(snapshot.expense)
+        : undefined;
+      if (line) entry.countIn(line);
+      ledger.add(entry);
+      added++;
+    }
+    return added;
+  }
+
+  private async knownCash(ledger: LedgerRepository, file: ExportFile): Promise<Set<string>> {
+    const inFile = new Set(file.cash.map((entry) => entry.key));
+    return new Set((await ledger.cashEntries()).map((e) => e.key).filter((k) => inFile.has(k)));
+  }
+
   /** Links by key, in the transaction's own month. A line that is gone stays unlinked. */
-  private relink(transaction: BankTransaction, link: LinkSnapshot, month: Month | undefined): void {
+  private relink(
+    transaction: BankTransaction,
+    link: LinkSnapshot,
+    month: Month | undefined,
+    cash: TransactionSnapshot["cash"],
+  ): void {
     if (link.kind === "excluded") return transaction.exclude();
+    if (link.kind === "cash") {
+      const charged = Money.of(Math.abs(transaction.amount), "USD");
+      return transaction.markAsCash(cash ? Money.of(cash.received, cash.currency) : charged);
+    }
     const line =
       link.kind === "expense" ? month?.expenseByKey(link.key) : month?.incomeByKey(link.key);
     if (!line) return;
@@ -157,8 +222,10 @@ export class TransferService {
       ? { kind: "expense", key: expense.key }
       : income
         ? { kind: "income", key: income.key }
-        : transaction.link
-          ? { kind: "excluded" }
+        : transaction.link &&
+            transaction.link.kind !== "expense" &&
+            transaction.link.kind !== "income"
+          ? { kind: transaction.link.kind }
           : null;
     return {
       institution: transaction.account.institution,
@@ -170,6 +237,9 @@ export class TransferService {
       category: transaction.category,
       occurrence: transaction.occurrence,
       link,
+      ...(transaction.cash && {
+        cash: { received: transaction.cash.minor, currency: transaction.cash.currency },
+      }),
     };
   }
 

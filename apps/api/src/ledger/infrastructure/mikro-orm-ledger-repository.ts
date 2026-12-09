@@ -5,6 +5,7 @@ import { MikroOrmMonthRepository } from "../../budget/infrastructure/mikro-orm-m
 import { inTransaction } from "../../budget/infrastructure/unit-of-work.js";
 import { Account } from "../domain/account.js";
 import { BankTransaction } from "../domain/bank-transaction.js";
+import { CashEntry } from "../domain/cash-entry.js";
 import { LedgerRepository, type StoredKey } from "../domain/ledger-repository.js";
 import { LinkRule } from "../domain/link-rule.js";
 
@@ -70,12 +71,30 @@ export class MikroOrmLedgerRepository extends LedgerRepository {
     return this.em.findAll(LinkRule);
   }
 
-  add(entity: Account | BankTransaction | LinkRule): void {
+  withdrawals(): Promise<BankTransaction[]> {
+    return this.em.find(BankTransaction, { cashMinor: { $ne: null } } as never, {
+      populate: ["account"],
+      orderBy: { date: "desc", id: "desc" },
+    });
+  }
+
+  cashEntries(): Promise<CashEntry[]> {
+    return this.em.findAll(CashEntry, {
+      populate: ["expenseLink"] as never,
+      orderBy: { currentDate: "desc", id: "desc" } as never,
+    });
+  }
+
+  findCash(id: number): Promise<CashEntry | null> {
+    return this.em.findOne(CashEntry, { id }, { populate: ["expenseLink"] as never });
+  }
+
+  add(entity: Account | BankTransaction | LinkRule | CashEntry): void {
     this.em.persist(entity);
   }
 
-  remove(transaction: BankTransaction): void {
-    this.em.remove(transaction);
+  remove(entity: BankTransaction | CashEntry): void {
+    this.em.remove(entity);
   }
 
   flush(): Promise<void> {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Currency } from "../money/currency.js";
 import { periodSchema } from "./requests.js";
 
 export const STATEMENT_FORMATS = ["rocket-money"] as const;
@@ -10,15 +11,19 @@ export const statementSchema = z.strictObject({
 });
 export type StatementUpload = z.infer<typeof statementSchema>;
 
-/** Where a transaction counts. `excluded` means it counts nowhere, such as a transfer. */
+/**
+ * Where a transaction counts. `excluded` means it counts nowhere, such as a
+ * transfer. `cash` is an ATM withdrawal: it counts nowhere, and adds to cash on hand.
+ */
 export const linkSchema = z.discriminatedUnion(
   "kind",
   [
     z.strictObject({ kind: z.literal("expense"), id: z.number().int().positive() }),
     z.strictObject({ kind: z.literal("income"), id: z.number().int().positive() }),
     z.strictObject({ kind: z.literal("excluded") }),
+    z.strictObject({ kind: z.literal("cash") }),
   ],
-  "Choose an expense, an income line or not budgeted.",
+  "Choose an expense, an income line, a cash withdrawal or not budgeted.",
 );
 export type LinkInput = z.infer<typeof linkSchema>;
 
@@ -48,6 +53,8 @@ export interface TransactionView {
   category: string;
   account: { id: number; name: string; number: string; institution: string };
   link: LinkInput | null;
+  /** For a cash withdrawal: the cash that changed hands. */
+  cash: { received: number; currency: Currency } | null;
   /** Offered when there is no link yet. */
   suggestion: LinkInput | null;
 }

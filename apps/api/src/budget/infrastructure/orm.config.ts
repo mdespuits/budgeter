@@ -3,6 +3,7 @@ import { Migrator } from "@mikro-orm/migrations";
 import type { DatabaseSettings } from "../../settings.js";
 import { Account } from "../../ledger/domain/account.js";
 import { BankTransaction } from "../../ledger/domain/bank-transaction.js";
+import { CashEntry } from "../../ledger/domain/cash-entry.js";
 import { LinkRule } from "../../ledger/domain/link-rule.js";
 import { Category } from "../domain/category.js";
 import { Expense } from "../domain/expense.js";
@@ -16,7 +17,7 @@ export class OrmConfig {
       ...("url" in database
         ? { dbName: database.url, password: database.token }
         : { dbName: database.path }),
-      entities: [Month, Income, Category, Expense, Account, BankTransaction, LinkRule],
+      entities: [Month, Income, Category, Expense, Account, BankTransaction, LinkRule, CashEntry],
       extensions: [Migrator],
       migrations: { migrationsList: migrations, snapshot: false },
     });

@@ -1,7 +1,7 @@
 import { Entity, PrimaryKey, Property, Unique } from "@mikro-orm/decorators/legacy";
 
 export type RuleKind = "payee" | "category";
-export type RuleLine = "expense" | "income" | "excluded";
+export type RuleLine = "expense" | "income" | "excluded" | "cash";
 
 /**
  * Learned when a person links a transaction: this payee (or category) went to
@@ -23,7 +23,7 @@ export class LinkRule {
   @Property({ type: "text", fieldName: "line" })
   private currentLine: RuleLine;
 
-  /** Empty for `excluded`. */
+  /** Empty for `excluded` and `cash`. */
   @Property({ type: "text", fieldName: "key" })
   private currentKey: string;
 

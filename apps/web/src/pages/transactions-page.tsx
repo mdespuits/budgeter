@@ -20,7 +20,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useApp, useObservable } from "@/lib/app-context";
 import type { TransactionsStore } from "@/state/transactions-store";
 
-const SHOWS = ["All", "Needs a line", "Linked", "Not budgeted"] as const;
+const SHOWS = ["All", "Needs a line", "Linked", "Cash", "Not budgeted"] as const;
 type Show = (typeof SHOWS)[number];
 
 export function TransactionsPage() {
@@ -103,7 +103,8 @@ function Ledger({
       (!line || (t.link && linkValue(t.link) === line)) &&
       (show === "All" ||
         (show === "Needs a line" && !t.link) ||
-        (show === "Linked" && t.link && t.link.kind !== "excluded") ||
+        (show === "Linked" && (t.link?.kind === "expense" || t.link?.kind === "income")) ||
+        (show === "Cash" && t.link?.kind === "cash") ||
         (show === "Not budgeted" && t.link?.kind === "excluded")),
   );
   const open = view.transactions.filter((t) => !t.link).length;
@@ -245,8 +246,18 @@ function Row({
                 ))}
               </optgroup>
             ))}
+          <option value="cash">{t.amount < 0 ? "Cash paid in" : "Cash withdrawal"}</option>
           <option value="excluded">Not budgeted (transfer)</option>
         </select>
+        {t.cash && (
+          <Link
+            className="text-xs text-muted-foreground underline"
+            to={`/cash?period=${t.date.slice(0, 7)}`}
+          >
+            {t.amount < 0 ? "Paid in" : "Received"}{" "}
+            {Money.of(t.cash.received, t.cash.currency).format()} in cash
+          </Link>
+        )}
         {t.suggestion && choices !== undefined && (
           <Button
             variant="ghost"
@@ -306,24 +317,25 @@ function Accounts() {
 }
 
 function linkValue(link: LinkInput): string {
-  return link.kind === "excluded" ? "excluded" : `${link.kind}-${link.id}`;
+  return link.kind === "excluded" || link.kind === "cash" ? link.kind : `${link.kind}-${link.id}`;
 }
 
 function parseLink(value: string): LinkInput | null {
-  if (value === "excluded") return { kind: "excluded" };
+  if (value === "excluded" || value === "cash") return { kind: value };
   const match = /^(expense|income)-(\d+)$/.exec(value);
   return match ? { kind: match[1] as "expense" | "income", id: Number(match[2]) } : null;
 }
 
 function lineLabel(choices: LineChoices, value: string): string | null {
   const link = parseLink(value);
-  if (!link || link.kind === "excluded") return null;
+  if (!link || link.kind === "excluded" || link.kind === "cash") return null;
   const list = link.kind === "expense" ? choices.expenses : choices.incomes;
   return list.find((line) => line.id === link.id)?.name ?? null;
 }
 
 function suggestionText(link: LinkInput, choices: LineChoices | null): string {
   if (link.kind === "excluded") return "Not budgeted";
+  if (link.kind === "cash") return "Cash withdrawal";
   return `Use ${choices ? (lineLabel(choices, linkValue(link)) ?? "suggestion") : "suggestion"}`;
 }
 
