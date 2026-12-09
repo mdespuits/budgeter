@@ -4,6 +4,9 @@ import type { Account } from "./account.js";
 import type { BankTransaction } from "./bank-transaction.js";
 import type { CashEntry } from "./cash-entry.js";
 import type { LinkRule } from "./link-rule.js";
+import type { SyncConnection } from "./sync-connection.js";
+import type { SyncedAccount } from "./synced-account.js";
+import type { SyncedTransaction } from "./synced-transaction.js";
 
 export interface StoredKey {
   fingerprint: string;
@@ -26,7 +29,27 @@ export abstract class LedgerRepository {
   abstract withdrawals(): Promise<BankTransaction[]>;
   abstract cashEntries(): Promise<CashEntry[]>;
   abstract findCash(id: number): Promise<CashEntry | null>;
-  abstract add(entity: Account | BankTransaction | LinkRule | CashEntry): void;
-  abstract remove(entity: BankTransaction | CashEntry): void;
+  abstract syncConnection(): Promise<SyncConnection | null>;
+  abstract syncedAccounts(): Promise<SyncedAccount[]>;
+  /** SimpleFIN ids already seen for this account. */
+  abstract seen(account: SyncedAccount): Promise<Set<string>>;
+  abstract hasSynced(account: SyncedAccount): Promise<boolean>;
+  /** Transactions a sync has claimed, as added or matched. Never matched again. */
+  abstract claimed(): Promise<Set<number>>;
+  /** Transactions a sync stored, which a statement import must not add again. */
+  abstract syncAdded(): Promise<BankTransaction[]>;
+  /** One account's transactions between two days, inclusive. */
+  abstract inAccount(account: Account, from: string, to: string): Promise<BankTransaction[]>;
+  abstract add(
+    entity:
+      | Account
+      | BankTransaction
+      | LinkRule
+      | CashEntry
+      | SyncConnection
+      | SyncedAccount
+      | SyncedTransaction,
+  ): void;
+  abstract remove(entity: BankTransaction | CashEntry | SyncConnection): void;
   abstract flush(): Promise<void>;
 }

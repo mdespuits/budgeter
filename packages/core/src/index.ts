@@ -11,3 +11,4 @@ export * from "./contracts/transfer.js";
 export * from "./contracts/session.js";
 export * from "./contracts/ledger.js";
 export * from "./contracts/cash.js";
+export * from "./contracts/sync.js";

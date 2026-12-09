@@ -6,6 +6,10 @@ import type {
   UpdateCashEntry,
   LinkInput,
   StatementSummary,
+  MatchSyncedAccount,
+  SyncRunResult,
+  SyncTrigger,
+  SyncView,
   StatementUpload,
   TransactionsView,
   CreateCategory,
@@ -120,6 +124,26 @@ export class ApiClient {
 
   accounts(): Promise<AccountView[]> {
     return this.send("GET", "/accounts");
+  }
+
+  syncStatus(): Promise<SyncView> {
+    return this.send("GET", "/sync");
+  }
+
+  connectSync(setupCode: string): Promise<SyncRunResult> {
+    return this.send("POST", "/sync/connect", { setupCode });
+  }
+
+  disconnectSync(): Promise<SyncView> {
+    return this.send("DELETE", "/sync/connect");
+  }
+
+  matchSyncedAccount(id: number, body: MatchSyncedAccount): Promise<SyncView> {
+    return this.send("PATCH", `/sync/accounts/${id}`, body);
+  }
+
+  sync(trigger: SyncTrigger): Promise<SyncRunResult> {
+    return this.send("POST", "/sync", { trigger });
   }
 
   previewStatement(body: StatementUpload): Promise<StatementSummary> {

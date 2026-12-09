@@ -15,6 +15,7 @@ import { Preferences } from "@/state/preferences";
 import { SessionStore } from "@/state/session-store";
 import { StatementStore } from "@/state/statement-store";
 import { StoreRegistry } from "@/state/store-registry";
+import { SyncStore } from "@/state/sync-store";
 import { TransferStore } from "@/state/transfer-store";
 import { BrowserTripStorage, TripStore } from "@/state/trip-store";
 import "./index.css";
@@ -26,6 +27,7 @@ const services = {
   session: new SessionStore(api),
   transfer: new TransferStore(api, stores),
   statements: new StatementStore(api, stores),
+  sync: new SyncStore(api, stores),
   preferences: new Preferences(),
   trips: new TripStore(new BrowserTripStorage()),
 };

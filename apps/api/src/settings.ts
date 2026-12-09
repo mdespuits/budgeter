@@ -14,6 +14,7 @@ export class Settings {
     readonly webDist: string | undefined,
     readonly host: string,
     readonly port: number,
+    readonly timeZone: string,
   ) {}
 
   static async fromEnv(env: Env): Promise<Settings> {
@@ -28,7 +29,18 @@ export class Settings {
       env.WEB_DIST ? resolve(env.WEB_DIST) : undefined,
       env.HOST ?? "127.0.0.1",
       Number(env.PORT ?? 3001),
+      Settings.timeZone(env.BUDGET_TIME_ZONE),
     );
+  }
+
+  /** Bank dates are read in this zone. A zone that doesn't exist stops the start. */
+  private static timeZone(zone = "America/Mexico_City"): string {
+    try {
+      new Intl.DateTimeFormat("en-CA", { timeZone: zone });
+    } catch {
+      throw new Error(`BUDGET_TIME_ZONE "${zone}" is not a time zone, like America/Mexico_City.`);
+    }
+    return zone;
   }
 
   private static database(env: Env): DatabaseSettings {

@@ -6,7 +6,7 @@ import {
   type TransactionView,
   type TransactionsView,
 } from "@budget/core";
-import { Check, Landmark, ReceiptText, Sparkles, Trash2, X } from "lucide-react";
+import { Check, Landmark, ReceiptText, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { CardHeading } from "@/components/card-heading";
@@ -35,6 +35,10 @@ export function TransactionsPage() {
 
   useEffect(() => void store.load(), [store]);
   useEffect(() => void stores.accounts.load(), [stores]);
+  const { sync } = useApp();
+  // A sync that adds transactions drops the stores, so this reads the month again.
+  useObservable(sync);
+  useEffect(() => void sync.visit(), [sync]);
 
   const show = (SHOWS as readonly string[]).includes(search.get("show") ?? "")
     ? (search.get("show") as Show)
@@ -54,6 +58,7 @@ export function TransactionsPage() {
       <PageHeader eyebrow="Transactions" title={period.label()}>
         <MonthNav period={period} to={(p) => `/transactions?period=${p}`} />
       </PageHeader>
+      <SyncLine />
       {error && <ErrorBanner text={error} onDismiss={() => store.dismissError()} />}
       {status === "loading" && <p className="text-muted-foreground">Loading…</p>}
       {status === "failed" && (
@@ -285,6 +290,65 @@ function Row({
       </Confirm>
     </li>
   );
+}
+
+/** When the bank sync last ran, and a way to run it, if SimpleFIN is connected. */
+function SyncLine() {
+  const { sync } = useApp();
+  const { view, busy, error } = useObservable(sync);
+  if (!view?.status) return null;
+  if (
+    view.status !== "connected" ||
+    view.accounts.some((a) => a.state === "unmatched" && a.usable)
+  ) {
+    return (
+      <div
+        role="status"
+        className="flex flex-wrap items-center gap-2 rounded-lg border border-tone-orange/60 bg-card px-3 py-2 text-sm"
+      >
+        <span className="flex-1">
+          {view.status === "connected"
+            ? "Bank sync found accounts to match before they sync."
+            : "Bank sync needs attention: SimpleFIN stopped accepting the connection."}
+        </span>
+        <Link className="underline" to="/data">
+          Open Data
+        </Link>
+      </div>
+    );
+  }
+  const at = view.lastSyncedAt ? new Date(view.lastSyncedAt) : null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <RefreshCw className="size-3.5" aria-hidden />
+      <span>{at ? `Bank sync ${ago(at)}` : "Not synced yet"}</span>
+      {view.problems.length > 0 && (
+        <span className="text-destructive">
+          · {view.problems.length === 1 ? "a problem" : `${view.problems.length} problems`}, see
+          Data
+        </span>
+      )}
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 px-2"
+        disabled={busy}
+        onClick={() => sync.syncNow()}
+      >
+        {busy ? "Syncing…" : "Sync now"}
+      </Button>
+      {error && <ErrorBanner text={error} onDismiss={() => sync.dismissError()} />}
+    </div>
+  );
+}
+
+function ago(at: Date): string {
+  const minutes = Math.round((Date.now() - at.getTime()) / 60_000);
+  if (minutes < 2) return "just now";
+  if (minutes < 90) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 36) return `${hours} h ago`;
+  return `on ${at.toLocaleDateString()}`;
 }
 
 function Accounts() {

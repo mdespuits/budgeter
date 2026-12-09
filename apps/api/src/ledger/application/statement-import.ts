@@ -3,6 +3,7 @@ import { Account } from "../domain/account.js";
 import { BankTransaction } from "../domain/bank-transaction.js";
 import type { LedgerRepository } from "../domain/ledger-repository.js";
 import type { StatementRow } from "../domain/statement-format.js";
+import { TransactionMatcher } from "../domain/transaction-matcher.js";
 
 interface Numbered {
   row: StatementRow;
@@ -22,9 +23,10 @@ export abstract class StatementImport {
     const accounts = await this.accounts();
     const before = new Set(accounts.keys());
     const numbered = this.number(rows);
-    const fresh = await this.skipKnown(numbered);
+    const unknown = await this.skipKnown(numbered);
+    const fresh = await this.skipSynced(unknown);
     await this.keep(fresh, numbered, accounts);
-    return this.summarize(numbered, fresh, before);
+    return this.summarize(numbered, fresh, before, unknown.length - fresh.length);
   }
 
   /** What to do with transactions not stored yet. */
@@ -69,10 +71,36 @@ export abstract class StatementImport {
     return numbered.filter((n) => n.occurrence >= (stored.get(n.fingerprint) ?? 0));
   }
 
+  /**
+   * A bank sync may already have brought these in, with other wording and a
+   * date a few days off. Those stay as the sync stored them.
+   */
+  private async skipSynced(unknown: Numbered[]): Promise<Numbered[]> {
+    const synced = await this.ledger.syncAdded();
+    if (synced.length === 0) return unknown;
+    const matcher = new TransactionMatcher(
+      synced.map((t) => ({
+        account: Account.identity(t.account.institution, t.account.number),
+        date: t.date,
+        amount: t.amount,
+      })),
+    );
+    const taken = new Set<Numbered>();
+    const ordered = [...unknown].sort(
+      (a, b) => a.row.date.localeCompare(b.row.date) || a.row.amount - b.row.amount,
+    );
+    for (const n of ordered) {
+      if (matcher.claim({ account: n.identity, date: n.row.date, amount: n.row.amount }))
+        taken.add(n);
+    }
+    return unknown.filter((n) => !taken.has(n));
+  }
+
   private summarize(
     numbered: Numbered[],
     fresh: Numbered[],
     before: Set<string>,
+    alreadySynced: number,
   ): StatementSummary {
     const dates = numbered.map((n) => n.row.date).sort();
     const added = new Set(fresh);
@@ -93,7 +121,8 @@ export abstract class StatementImport {
     return {
       rows: numbered.length,
       added: fresh.length,
-      known: numbered.length - fresh.length,
+      known: numbered.length - fresh.length - alreadySynced,
+      alreadySynced,
       from: dates[0] ?? null,
       to: dates.at(-1) ?? null,
       accounts: [...byAccount.values()],
