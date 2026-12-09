@@ -17,17 +17,17 @@ This holds personal financial data. Never commit a database, an export or real f
 - React components are functions that only render. State, API calls and edits are classes.
 - Use a pattern only when it solves a problem the app has.
 
-| Pattern                          | Where                                                        |
-| -------------------------------- | ------------------------------------------------------------ |
-| Prototype                        | `copy()` / `copyTo()` on the domain classes                  |
-| Factory Method (static creation) | `Month.start`, `Money.of`, `Period.parse`                    |
-| Composite                        | `BudgetNode`: `Month` → `Category` → `Expense`               |
-| Facade                           | `BudgetService`, `DashboardService`, `TransferService`       |
-| Adapter                          | `MikroOrmMonthRepository` behind `MonthRepository`           |
-| Strategy                         | `CurrencyConverter` (three), `AccessPolicy` (open, password) |
-| Command                          | `apps/web/src/state/commands`                                |
-| Observer                         | `Observable`, `BudgetStore`, `DashboardStore`, `Preferences` |
-| Memento                          | `snapshot()` / `Month.restore`, the export format            |
+| Pattern                          | Where                                                                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Prototype                        | `copy()` / `copyTo()` on the domain classes                                                                              |
+| Factory Method (static creation) | `Month.start`, `Money.of`, `Period.parse`                                                                                |
+| Composite                        | `BudgetNode`: `Month` → `Category` → `Expense`                                                                           |
+| Facade                           | `BudgetService`, `DashboardService`, `TransferService`                                                                   |
+| Adapter                          | `MikroOrmMonthRepository` behind `MonthRepository`, `SimplefinBridge` behind `BankFeed`, `StatementFormat` per file type |
+| Strategy                         | `CurrencyConverter` (three), `AccessPolicy` (open, password)                                                             |
+| Command                          | `apps/web/src/state/commands`                                                                                            |
+| Observer                         | `Observable`, `BudgetStore`, `DashboardStore`, `Preferences`                                                             |
+| Memento                          | `snapshot()` / `Month.restore`, the export format                                                                        |
 
 Planned for transaction import: an Adapter per bank format, Template Method for the steps, Chain of Responsibility for categorization.
 
@@ -41,6 +41,14 @@ Planned for transaction import: an Adapter per bank format, Template Method for 
 - Changing an expense's currency relabels its amounts without converting.
 - Copying keeps the rate, income, categories, expenses, assigned amounts and `key`s, and zeroes actuals. It refuses a month that has any lines.
 - `key` identifies the same category or expense across months.
+
+## Bank sync
+
+- A sync only inserts. It never changes or removes a `bank_transaction` row, including ones from Rocket Money. `SyncedTransaction` records each SimpleFIN id as `added` or `matched`, so it is never taken twice, even after a delete.
+- Nothing is stored for a SimpleFIN account until someone matches it to an `Account`. `TransactionMatcher` pairs one to one on account, amount and ±3 days, in both directions: sync against stored rows, and a CSV import against synced rows.
+- SimpleFIN allows about 24 requests a day and 90 days per request. `SyncConnection.begin` is the lease and the daily cap; never fetch around it. Fetch outside a DB transaction (Turso's 5 s limit).
+- Never request pending transactions: stored rows can't be updated later.
+- The access URL is a credential. It never goes in a response, an export, a log or an error message. Sync tables are not exported.
 
 ## Cash
 

@@ -4,6 +4,7 @@ import type { Preferences } from "@/state/preferences";
 import type { SessionStore } from "@/state/session-store";
 import type { StatementStore } from "@/state/statement-store";
 import type { StoreRegistry } from "@/state/store-registry";
+import type { SyncStore } from "@/state/sync-store";
 import type { TransferStore } from "@/state/transfer-store";
 import type { TripStore } from "@/state/trip-store";
 
@@ -13,6 +14,7 @@ export interface AppServices {
   transfer: TransferStore;
   session: SessionStore;
   statements: StatementStore;
+  sync: SyncStore;
   trips: TripStore;
 }
 

@@ -76,7 +76,8 @@ function Summary({ summary, verb }: { summary: StatementSummary; verb: string })
     <>
       <p>
         {summary.rows} transactions from {summary.from} to {summary.to}: {summary.added} {verb},{" "}
-        {summary.known} already here.
+        {summary.known} already here
+        {summary.alreadySynced ? `, ${summary.alreadySynced} already synced from your bank` : ""}.
       </p>
       <ul className="grid gap-1">
         {summary.accounts.map((a) => (

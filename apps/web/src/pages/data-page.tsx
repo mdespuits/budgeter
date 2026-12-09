@@ -1,5 +1,6 @@
 import { type ImportPreview, type ImportResult, Period } from "@budget/core";
 import { Download, Upload } from "lucide-react";
+import { BankSync } from "@/components/bank-sync";
 import { StatementImport } from "@/components/statement-import";
 import { useEffect, useRef } from "react";
 import { CardHeading } from "@/components/card-heading";
@@ -19,6 +20,7 @@ export function DataPage() {
   return (
     <>
       <PageHeader eyebrow="Data" title="Your data" />
+      <BankSync />
       <StatementImport />
       {error && <ErrorBanner text={error} onDismiss={() => transfer.dismissError()} />}
       <Card className="gap-4 py-5">

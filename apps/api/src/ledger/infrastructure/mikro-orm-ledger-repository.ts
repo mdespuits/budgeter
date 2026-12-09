@@ -8,6 +8,9 @@ import { BankTransaction } from "../domain/bank-transaction.js";
 import { CashEntry } from "../domain/cash-entry.js";
 import { LedgerRepository, type StoredKey } from "../domain/ledger-repository.js";
 import { LinkRule } from "../domain/link-rule.js";
+import { SyncConnection } from "../domain/sync-connection.js";
+import { SyncedAccount } from "../domain/synced-account.js";
+import { SyncedTransaction } from "../domain/synced-transaction.js";
 
 /** Adapter: keeps accounts and transactions in SQLite or Turso through MikroORM. */
 @Injectable()
@@ -89,11 +92,66 @@ export class MikroOrmLedgerRepository extends LedgerRepository {
     return this.em.findOne(CashEntry, { id }, { populate: ["expenseLink"] as never });
   }
 
-  add(entity: Account | BankTransaction | LinkRule | CashEntry): void {
+  syncConnection(): Promise<SyncConnection | null> {
+    return this.em.findOne(SyncConnection, { id: { $gt: 0 } }, { orderBy: { id: "asc" } });
+  }
+
+  syncedAccounts(): Promise<SyncedAccount[]> {
+    return this.em.findAll(SyncedAccount, {
+      populate: ["accountLink"] as never,
+      orderBy: { id: "asc" },
+    });
+  }
+
+  async seen(account: SyncedAccount): Promise<Set<string>> {
+    const rows = await this.em.find(SyncedTransaction, { syncedAccount: account });
+    return new Set(rows.map((row) => row.externalId));
+  }
+
+  async hasSynced(account: SyncedAccount): Promise<boolean> {
+    return (await this.em.count(SyncedTransaction, { syncedAccount: account })) > 0;
+  }
+
+  async claimed(): Promise<Set<number>> {
+    const rows = await this.em.find(SyncedTransaction, { transaction: { $ne: null } });
+    return new Set(rows.map((row) => row.transaction!.id));
+  }
+
+  async syncAdded(): Promise<BankTransaction[]> {
+    const rows = await this.em.find(SyncedTransaction, {
+      outcome: "added",
+      transaction: { $ne: null },
+    });
+    if (rows.length === 0) return [];
+    return this.em.find(
+      BankTransaction,
+      { id: { $in: rows.map((row) => row.transaction!.id) } },
+      { populate: ["account"] },
+    );
+  }
+
+  inAccount(account: Account, from: string, to: string): Promise<BankTransaction[]> {
+    return this.em.find(
+      BankTransaction,
+      { account, date: { $gte: from, $lte: to } },
+      { orderBy: { date: "asc", id: "asc" } },
+    );
+  }
+
+  add(
+    entity:
+      | Account
+      | BankTransaction
+      | LinkRule
+      | CashEntry
+      | SyncConnection
+      | SyncedAccount
+      | SyncedTransaction,
+  ): void {
     this.em.persist(entity);
   }
 
-  remove(entity: BankTransaction | CashEntry): void {
+  remove(entity: BankTransaction | CashEntry | SyncConnection): void {
     this.em.remove(entity);
   }
 

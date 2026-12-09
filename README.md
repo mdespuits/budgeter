@@ -61,6 +61,20 @@ docker compose -f docker-compose.dev.yml up --build
 
 The file is not encrypted and holds your real figures. `.gitignore` skips `budget-export*.json`, but keep it outside this folder.
 
+## Bank sync
+
+**Data → Bank sync** brings in bank transactions every day through [SimpleFIN Bridge](https://bridge.simplefin.org/simplefin/create) ($15 a year), so you don't have to export from Rocket Money each time.
+
+1. Connect your banks at SimpleFIN Bridge, then create a setup code for this app.
+2. Paste the code in **Bank sync** and choose **Connect**. A code works once.
+3. For each bank account, choose the account it already is here (the one from Rocket Money), **New account**, or **Don't sync**. Nothing is synced for an account until you choose. Only dollar accounts can be synced.
+
+After that it syncs when you open **Transactions**, at most every 6 hours, or when you choose **Sync now**. It only ever adds: a transaction already here from Rocket Money is left exactly as it is, and a Rocket Money export imported later skips what the sync brought in ("already synced"). A synced transaction you delete is not added back. Pending transactions wait until they post.
+
+SimpleFIN gives 90 days at a time. If the app hasn't synced for longer, import a Rocket Money export for the gap. If SimpleFIN says to reconnect or that payment is due, fix it there and paste a new setup code. The app on your computer and the hosted one each need their own setup code. Bank dates are read in `BUDGET_TIME_ZONE` (default `America/Mexico_City`).
+
+**Disconnect** forgets the key here; also delete the app in SimpleFIN Bridge. The key is never shown, exported or logged, but it is stored in the database, so the database is as sensitive as the bank data in it.
+
 ## Cash
 
 On **Transactions**, choose **Cash withdrawal** for an ATM withdrawal. It counts in no budget line. On **Cash**, enter the cash the ATM actually gave, then log each cash purchase and the line it counts in. Cash on hand is kept in pesos and dollars separately, across months. Use **Added cash** for cash you already had. Bank fees and exchange-rate differences between the dollars charged and the cash received are not budgeted anywhere.

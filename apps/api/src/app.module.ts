@@ -28,6 +28,11 @@ import { LedgerPresenter } from "./ledger/application/ledger-presenter.js";
 import { LedgerService } from "./ledger/application/ledger-service.js";
 import { LedgerRepository } from "./ledger/domain/ledger-repository.js";
 import { LedgerController } from "./ledger/http/ledger-controller.js";
+import { SyncService } from "./ledger/application/sync-service.js";
+import { BankFeed } from "./ledger/domain/bank-feed.js";
+import { SyncClock } from "./ledger/domain/sync-clock.js";
+import { SyncController } from "./ledger/http/sync-controller.js";
+import { SimplefinBridge } from "./ledger/infrastructure/simplefin-bridge.js";
 import { MikroOrmLedgerRepository } from "./ledger/infrastructure/mikro-orm-ledger-repository.js";
 import type { DatabaseSettings } from "./settings.js";
 
@@ -40,6 +45,7 @@ import type { DatabaseSettings } from "./settings.js";
     SessionController,
     LedgerController,
     CashController,
+    SyncController,
     HealthController,
   ],
   providers: [
@@ -50,6 +56,7 @@ import type { DatabaseSettings } from "./settings.js";
     LedgerPresenter,
     CashService,
     CashPresenter,
+    SyncService,
     { provide: LedgerRepository, useClass: MikroOrmLedgerRepository },
     MonthPresenter,
     { provide: MonthRepository, useClass: MikroOrmMonthRepository },
@@ -64,10 +71,19 @@ export class AppModule implements OnModuleInit {
     database: DatabaseSettings;
     access: AccessPolicy;
     webDist?: string;
+    timeZone?: string;
+    /** Tests replace SimpleFIN and the clock. */
+    feed?: BankFeed;
+    clock?: SyncClock;
   }): DynamicModule {
+    const clock = options.clock ?? new SyncClock(options.timeZone ?? "America/Mexico_City");
     return {
       module: AppModule,
-      providers: [{ provide: AccessPolicy, useValue: options.access }],
+      providers: [
+        { provide: AccessPolicy, useValue: options.access },
+        { provide: SyncClock, useValue: clock },
+        { provide: BankFeed, useValue: options.feed ?? new SimplefinBridge(clock) },
+      ],
       imports: [
         MikroOrmModule.forRoot(OrmConfig.create(options.database)),
         ...(options.webDist

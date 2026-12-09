@@ -86,6 +86,8 @@ export interface StatementSummary {
   added: number;
   /** Already stored, so skipped. */
   known: number;
+  /** Already here from a bank sync, so skipped. */
+  alreadySynced: number;
   from: string | null;
   to: string | null;
   accounts: StatementAccountSummary[];
