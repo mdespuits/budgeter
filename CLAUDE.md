@@ -48,6 +48,7 @@ Planned for transaction import: an Adapter per bank format, Template Method for 
 - Nothing is stored for a SimpleFIN account until someone matches it to an `Account`. `TransactionMatcher` pairs one to one on account, amount and ±3 days, in both directions: sync against stored rows, and a CSV import against synced rows.
 - SimpleFIN allows about 24 requests a day and 90 days per request. `SyncConnection.begin` is the lease and the daily cap; never fetch around it. Fetch outside a DB transaction (Turso's 5 s limit).
 - Never request pending transactions: stored rows can't be updated later.
+- Removing synced data (`SyncRemoval`) deletes only `added` rows, the sync's own records (including `matched` ones, which would otherwise keep claiming Rocket Money rows), rules learned only from removed rows, and accounts left empty. Never Rocket Money rows.
 - The access URL is a credential. It never goes in a response, an export, a log or an error message. Sync tables are not exported.
 
 ## Cash

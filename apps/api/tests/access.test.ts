@@ -72,6 +72,8 @@ describe("with a password", () => {
     ["post", "/sync/connect"],
     ["delete", "/sync/connect"],
     ["patch", "/sync/accounts/1"],
+    ["post", "/sync/removal/preview"],
+    ["post", "/sync/removal"],
   ] as const)("refuses %s %s when signed out", async (method, path) => {
     expect((await http()[method](`/api${path}`)).status).toBe(401);
   });

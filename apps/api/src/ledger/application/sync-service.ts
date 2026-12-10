@@ -1,6 +1,8 @@
 import type {
   MatchSyncedAccount,
   SyncedAccountView,
+  SyncRemovalPreview,
+  SyncRemovalResult,
   SyncProblem,
   SyncRunResult,
   SyncTrigger,
@@ -21,6 +23,7 @@ import { SyncConnection } from "../domain/sync-connection.js";
 import type { SyncedAccount } from "../domain/synced-account.js";
 import { TransactionMatcher } from "../domain/transaction-matcher.js";
 import { BankSync } from "./bank-sync.js";
+import { SyncRemoval } from "./sync-removal.js";
 
 /**
  * SimpleFIN returns at most 90 days per request, and warns past that. The
@@ -87,6 +90,26 @@ export class SyncService {
     });
   }
 
+  /** What removing synced transactions would take away. Changes nothing. */
+  previewRemoval(account: number | null): Promise<SyncRemovalPreview> {
+    return this.ledger.transaction(async (ledger) =>
+      (await SyncRemoval.plan(ledger, account)).preview(),
+    );
+  }
+
+  /**
+   * Removes what syncs added for one bank account, or for all of them, and
+   * the sync's records. Rows from Rocket Money stay exactly as they are.
+   */
+  removeSynced(account: number | null): Promise<SyncRemovalResult> {
+    return this.ledger.transaction(async (ledger) => {
+      const removal = await SyncRemoval.plan(ledger, account);
+      await removal.apply(ledger);
+      await ledger.flush();
+      return { removed: removal.preview(), view: await this.view(ledger) };
+    });
+  }
+
   run(trigger: SyncTrigger): Promise<SyncRunResult> {
     return this.sync(SyncConnection.WAIT_MS[trigger], trigger === "manual");
   }
@@ -118,7 +141,9 @@ export class SyncService {
         throw error;
       const problem: SyncProblem = { code: "app", message: error.message, account: null };
       const view = await this.ledger.transaction(async (ledger) => {
-        const connection = (await ledger.syncConnection())!;
+        const connection = await ledger.syncConnection();
+        // Disconnected while SimpleFIN was answering: nothing to record.
+        if (!connection) return this.view(ledger);
         if (error instanceof FeedRefusedError) connection.refuse(error.reason, problem);
         else connection.finish(now, [problem], null);
         await ledger.flush();
@@ -128,7 +153,9 @@ export class SyncService {
     }
 
     const view = await this.ledger.transaction(async (ledger) => {
-      const connection = (await ledger.syncConnection())!;
+      const connection = await ledger.syncConnection();
+      // Disconnected or removed while SimpleFIN was answering: store nothing.
+      if (!connection) return this.view(ledger);
       const { counts, problems } = await new BankSync(ledger).store(result, today);
       connection.finish(
         now,

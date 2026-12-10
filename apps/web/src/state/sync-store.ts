@@ -1,4 +1,4 @@
-import type { MatchSyncedAccount, SyncRunResult, SyncView } from "@budget/core";
+import type { MatchSyncedAccount, SyncRemovalPreview, SyncRunResult, SyncView } from "@budget/core";
 import type { ApiClient } from "@/api/api-client";
 import { Observable } from "./observable";
 import type { StoreRegistry } from "./store-registry";
@@ -9,6 +9,10 @@ export interface SyncState {
   error: string | null;
   /** True once the server was asked, so a page knows whether status is known. */
   loaded: boolean;
+  /** What removing would take, for the bank account chosen (null: all). Nothing is removed yet. */
+  removal: { account: number | null; preview: SyncRemovalPreview } | null;
+  /** What the last removal took. */
+  removed: SyncRemovalPreview | null;
 }
 
 /** Bank sync through SimpleFIN: connecting, matching accounts and syncing. */
@@ -19,7 +23,7 @@ export class SyncStore extends Observable<SyncState> {
     private readonly api: ApiClient,
     private readonly stores: StoreRegistry,
   ) {
-    super({ view: null, busy: false, error: null, loaded: false });
+    super({ view: null, busy: false, error: null, loaded: false, removal: null, removed: null });
   }
 
   load(): Promise<boolean> {
@@ -58,6 +62,31 @@ export class SyncStore extends Observable<SyncState> {
       // Quiet: problems are shown from the status the next time it loads.
       void this.load();
     }
+  }
+
+  /** Shows what removing synced transactions would take. */
+  previewRemoval(account: number | null): Promise<boolean> {
+    return this.work(async () => {
+      const preview = await this.api.previewSyncRemoval(account);
+      this.publish({ removal: { account, preview }, removed: null });
+    });
+  }
+
+  /** Removes what was previewed. Every month shown is read again. */
+  removeSynced(): Promise<boolean> {
+    return this.work(async () => {
+      const chosen = this.snapshot().removal;
+      if (!chosen) return;
+      const result = await this.api.removeSynced(chosen.account);
+      this.show(result.view);
+      this.publish({ removal: null, removed: result.removed });
+      this.stores.forget();
+      void this.stores.accounts.load();
+    });
+  }
+
+  cancelRemoval(): void {
+    this.publish({ removal: null });
   }
 
   dismissError(): void {

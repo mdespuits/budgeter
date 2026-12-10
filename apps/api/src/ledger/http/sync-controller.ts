@@ -3,8 +3,12 @@ import {
   connectSyncSchema,
   type MatchSyncedAccount,
   matchSyncedAccountSchema,
+  type RemoveSynced,
+  removeSyncedSchema,
   type RunSync,
   runSyncSchema,
+  type SyncRemovalPreview,
+  type SyncRemovalResult,
   type SyncRunResult,
   type SyncView,
 } from "@budget/core";
@@ -37,6 +41,20 @@ export class SyncController {
   @Delete("connect")
   forget(): Promise<SyncView> {
     return this.sync.forget();
+  }
+
+  @Post("removal/preview")
+  @HttpCode(200)
+  previewRemoval(
+    @Body(new ZodPipe(removeSyncedSchema)) body: RemoveSynced,
+  ): Promise<SyncRemovalPreview> {
+    return this.sync.previewRemoval(body.account);
+  }
+
+  @Post("removal")
+  @HttpCode(200)
+  remove(@Body(new ZodPipe(removeSyncedSchema)) body: RemoveSynced): Promise<SyncRemovalResult> {
+    return this.sync.removeSynced(body.account);
   }
 
   @Patch("accounts/:id")

@@ -73,7 +73,9 @@ After that it syncs when you open **Transactions**, at most every 6 hours, or wh
 
 SimpleFIN gives 90 days at a time. If the app hasn't synced for longer, import a Rocket Money export for the gap. If SimpleFIN says to reconnect or that payment is due, fix it there and paste a new setup code. The app on your computer and the hosted one each need their own setup code. Bank dates are read in `BUDGET_TIME_ZONE` (default `America/Mexico_City`).
 
-**Disconnect** forgets the key here; also delete the app in SimpleFIN Bridge. The key is never shown, exported or logged, but it is stored in the database, so the database is as sensitive as the bank data in it.
+**Disconnect** forgets the key here; also delete the app in SimpleFIN Bridge.
+
+**Remove synced transactions** takes out what bank sync added, for one bank account or all of them, after showing what goes: how many transactions, which months' budget lines change, and any cash withdrawals. Transactions from Rocket Money stay as they are. It also drops linking suggestions learned only from the removed transactions, and accounts left empty. Removing everything disconnects SimpleFIN. Afterwards a Rocket Money import, or a new bank sync, brings those transactions back without doubling anything. The key is never shown, exported or logged, but it is stored in the database, so the database is as sensitive as the bank data in it.
 
 ## Cash
 

@@ -38,6 +38,8 @@ export abstract class LedgerRepository {
   abstract claimed(): Promise<Set<number>>;
   /** Transactions a sync stored, which a statement import must not add again. */
   abstract syncAdded(): Promise<BankTransaction[]>;
+  /** What syncs recorded for these synced accounts, with their transactions. */
+  abstract syncRecords(accounts: SyncedAccount[]): Promise<SyncedTransaction[]>;
   /** One account's transactions between two days, inclusive. */
   abstract inAccount(account: Account, from: string, to: string): Promise<BankTransaction[]>;
   abstract add(
@@ -50,6 +52,15 @@ export abstract class LedgerRepository {
       | SyncedAccount
       | SyncedTransaction,
   ): void;
-  abstract remove(entity: BankTransaction | CashEntry | SyncConnection): void;
+  abstract remove(
+    entity:
+      | Account
+      | BankTransaction
+      | CashEntry
+      | LinkRule
+      | SyncConnection
+      | SyncedAccount
+      | SyncedTransaction,
+  ): void;
   abstract flush(): Promise<void>;
 }
