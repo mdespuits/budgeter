@@ -1,5 +1,5 @@
-import type { SyncedAccountView, SyncSummary, SyncView } from "@budget/core";
-import { RefreshCw, Unplug } from "lucide-react";
+import type { SyncedAccountView, SyncRemovalPreview, SyncSummary, SyncView } from "@budget/core";
+import { RefreshCw, Trash2, Unplug } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CardHeading } from "@/components/card-heading";
 import { Confirm } from "@/components/confirm";
@@ -14,7 +14,7 @@ const BRIDGE = "https://bridge.simplefin.org/simplefin/create";
 /** Connecting SimpleFIN, matching its accounts to the ones here, and syncing. */
 export function BankSync() {
   const { sync, stores } = useApp();
-  const { view, busy, error } = useObservable(sync);
+  const { view, busy, error, removed } = useObservable(sync);
   useEffect(() => void sync.load(), [sync]);
   useEffect(() => void stores.accounts.load(), [stores]);
   const connected = view?.status != null;
@@ -34,6 +34,8 @@ export function BankSync() {
         {error && <ErrorBanner text={error} onDismiss={() => sync.dismissError()} />}
         {view && !connected && <Connect busy={busy} />}
         {view && connected && <Connected view={view} busy={busy} />}
+        {view && view.accounts.some((a) => a.locked) && <RemoveSynced view={view} busy={busy} />}
+        {removed && <Removed removed={removed} />}
       </CardContent>
     </Card>
   );
@@ -128,7 +130,7 @@ function Connected({ view, busy }: { view: SyncView; busy: boolean }) {
       )}
       <Confirm
         title="Disconnect SimpleFIN?"
-        text="Syncing stops and this app forgets its key. Transactions already synced stay. Also delete the app in SimpleFIN Bridge so the key can't be used."
+        text="Syncing stops and this app forgets its key. Transactions already synced stay; Remove synced transactions takes them out. Also delete the app in SimpleFIN Bridge so the key can't be used."
         action="Disconnect"
         onConfirm={() => sync.disconnect()}
       >
@@ -254,4 +256,135 @@ function AccountRow({ synced, busy }: { synced: SyncedAccountView; busy: boolean
       </span>
     </li>
   );
+}
+
+/** Taking synced transactions back out: choose, see what goes, confirm. */
+function RemoveSynced({ view, busy }: { view: SyncView; busy: boolean }) {
+  const { sync } = useApp();
+  const { removal } = useObservable(sync);
+  const stored = view.accounts.filter((a) => a.locked);
+  const [choice, setChoice] = useState("all");
+  const account = choice === "all" ? null : Number(choice);
+  const preview = removal && removal.account === account ? removal.preview : null;
+
+  return (
+    <section className="grid min-w-0 gap-3 rounded-xl border p-3">
+      <h3 className="font-medium">Remove synced transactions</h3>
+      <p className="text-muted-foreground">
+        Takes out the transactions bank sync added, and anything learned from them. Transactions
+        from Rocket Money stay exactly as they are. Removing everything also disconnects SimpleFIN.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          aria-label="Synced transactions to remove"
+          className="h-8 max-w-full min-w-0 truncate rounded-full border bg-card px-3 text-xs"
+          value={choice}
+          disabled={busy}
+          onChange={(event) => {
+            setChoice(event.target.value);
+            sync.cancelRemoval();
+          }}
+        >
+          <option value="all">Every synced account</option>
+          {stored.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name} · {a.institution}
+            </option>
+          ))}
+        </select>
+        {!preview && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => sync.previewRemoval(account)}
+          >
+            Check what goes
+          </Button>
+        )}
+      </div>
+      {preview && (
+        <div className="grid justify-items-start gap-2">
+          <PreviewText preview={preview} />
+          {preview.transactions === 0 && !preview.disconnects ? (
+            <Button variant="outline" size="sm" onClick={() => sync.cancelRemoval()}>
+              Cancel
+            </Button>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Confirm
+                title={`Remove ${count(preview.transactions)}?`}
+                text={`This can't be undone here. ${
+                  preview.linked > 0
+                    ? `Budget lines in ${preview.months.join(", ")} will show less spent. `
+                    : ""
+                }You can bring the same transactions back later with a Rocket Money import or another bank sync.`}
+                action="Remove"
+                onConfirm={() => sync.removeSynced()}
+              >
+                <Button variant="destructive" size="sm" disabled={busy}>
+                  <Trash2 /> Remove {count(preview.transactions)}
+                </Button>
+              </Confirm>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => sync.cancelRemoval()}
+              >
+                Cancel
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function PreviewText({ preview }: { preview: SyncRemovalPreview }) {
+  const parts: string[] = [];
+  if (preview.linked > 0) {
+    parts.push(`${preview.linked} counted in budget lines (${preview.months.join(", ")})`);
+  }
+  if (preview.withdrawals > 0) {
+    parts.push(
+      `${preview.withdrawals} cash ${preview.withdrawals === 1 ? "withdrawal" : "withdrawals"}, lowering cash on hand`,
+    );
+  }
+  return (
+    <ul className="grid list-disc gap-1 pl-5">
+      <li>
+        {count(preview.transactions)} added by bank sync
+        {parts.length > 0 ? `: ${parts.join("; ")}` : ""}.
+      </li>
+      {preview.rules > 0 && (
+        <li>
+          {preview.rules} linking {preview.rules === 1 ? "suggestion" : "suggestions"} learned only
+          from them.
+        </li>
+      )}
+      {preview.accounts.length > 0 && <li>Accounts left empty: {preview.accounts.join(", ")}.</li>}
+      {preview.disconnects && <li>SimpleFIN is disconnected and its key forgotten.</li>}
+    </ul>
+  );
+}
+
+function Removed({ removed }: { removed: SyncRemovalPreview }) {
+  return (
+    <p role="status" className="rounded-xl border p-3">
+      Removed {count(removed.transactions)}
+      {removed.rules > 0
+        ? ` and ${removed.rules} learned ${removed.rules === 1 ? "suggestion" : "suggestions"}`
+        : ""}
+      .
+      {removed.disconnects
+        ? " SimpleFIN is disconnected; also delete this app in SimpleFIN Bridge."
+        : ""}
+    </p>
+  );
+}
+
+function count(transactions: number): string {
+  return `${transactions} ${transactions === 1 ? "transaction" : "transactions"}`;
 }

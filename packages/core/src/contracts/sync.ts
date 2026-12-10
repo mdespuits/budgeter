@@ -78,3 +78,32 @@ export interface SyncRunResult {
   ran: boolean;
   view: SyncView;
 }
+
+/** Which synced transactions to remove: one bank account's, or (null) everything synced. */
+export const removeSyncedSchema = z.strictObject({
+  account: z.number().int().positive().nullable(),
+});
+export type RemoveSynced = z.infer<typeof removeSyncedSchema>;
+
+/** What removing synced transactions takes away. Rows from Rocket Money are never part of it. */
+export interface SyncRemovalPreview {
+  /** Transactions the sync added. */
+  transactions: number;
+  /** Of those, counted in a budget line: these lines' actuals go down. */
+  linked: number;
+  /** Of those, cash withdrawals: cash on hand goes down. */
+  withdrawals: number;
+  /** Months whose budget lines change. */
+  months: string[];
+  /** Linking suggestions learned only from these transactions. */
+  rules: number;
+  /** Accounts left with no transactions, which are removed too. */
+  accounts: string[];
+  /** Everything synced goes, so the SimpleFIN key is forgotten too. */
+  disconnects: boolean;
+}
+
+export interface SyncRemovalResult {
+  removed: SyncRemovalPreview;
+  view: SyncView;
+}

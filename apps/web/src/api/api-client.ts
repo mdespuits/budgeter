@@ -8,6 +8,8 @@ import type {
   StatementSummary,
   MatchSyncedAccount,
   SyncRunResult,
+  SyncRemovalPreview,
+  SyncRemovalResult,
   SyncTrigger,
   SyncView,
   StatementUpload,
@@ -140,6 +142,14 @@ export class ApiClient {
 
   matchSyncedAccount(id: number, body: MatchSyncedAccount): Promise<SyncView> {
     return this.send("PATCH", `/sync/accounts/${id}`, body);
+  }
+
+  previewSyncRemoval(account: number | null): Promise<SyncRemovalPreview> {
+    return this.send("POST", "/sync/removal/preview", { account });
+  }
+
+  removeSynced(account: number | null): Promise<SyncRemovalResult> {
+    return this.send("POST", "/sync/removal", { account });
   }
 
   sync(trigger: SyncTrigger): Promise<SyncRunResult> {

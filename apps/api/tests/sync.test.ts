@@ -468,3 +468,155 @@ describe("limits and problems", () => {
     expect(logs.join("\n")).not.toContain(SECRET);
   });
 });
+
+describe("removing synced transactions", () => {
+  async function count(table: string): Promise<number> {
+    const rows = await app
+      .get(MikroORM)
+      .em.fork()
+      .getConnection()
+      .execute(`select count(*) c from ${table}`);
+    return Number(rows[0].c);
+  }
+
+  /** Dec 2026 with one dollar expense, the Rocket Money rows, and a sync on top. */
+  async function ready() {
+    await call("post", "/months", { period: "2026-12", rate: 200_000 });
+    const withCategory = await call("post", "/months/2026-12/categories", { name: "Food" });
+    const month = await call(
+      "post",
+      `/months/2026-12/categories/${withCategory.categories[0].id}/expenses`,
+      {
+        name: "Eating out",
+        currency: "USD",
+        assigned: 50_000,
+      },
+    );
+    const expense = month.categories[0].expenses[0].id;
+    await call("post", "/statements", upload(CSV));
+    const csvRows = await rows();
+
+    const checkingFeed: FeedAccount = {
+      ...card([tx("2026-12-17", -100_000, "Credit")]),
+      externalId: "ACT-checking",
+      name: "Bank Checking 2222",
+    };
+    feed.accounts = [
+      card([
+        tx("2026-12-06", 450, "COFFEE"),
+        tx("2026-12-06", 450, "COFFEE"),
+        tx("2026-12-06", 450, "COFFEE"),
+        tx("2026-12-14", 5000, "Pago"),
+        tx("2026-12-15", 2000, "ATM"),
+        tx("2026-12-16", -2500, "Credit"),
+      ]),
+      checkingFeed,
+    ];
+    const { view } = await connect();
+    for (const synced of view.accounts) {
+      await call("patch", `/sync/accounts/${synced.id}`, { match: synced.suggestion });
+    }
+    later(10);
+    expect((await sync()).view.summary).toMatchObject({ added: 4, matched: 3 });
+
+    // A Rocket Money row and two synced ones counted somewhere, teaching rules.
+    const list = (await transactions()).transactions;
+    const id = (payee: string) => list.find((t) => t.payee === payee)!.id;
+    await call("patch", `/transactions/${id("Market")}`, {
+      link: { kind: "expense", id: expense },
+    });
+    await call("patch", `/transactions/${id("Pago")}`, { link: { kind: "expense", id: expense } });
+    await call("patch", `/transactions/${id("ATM")}`, { link: { kind: "cash" } });
+    return { expense, csvRows };
+  }
+
+  const actual = async () => (await call("get", "/months/2026-12")).categories[0].expenses[0];
+
+  it("takes out only what the sync added, and what it taught, and keeps every Rocket Money row", async () => {
+    const { csvRows } = await ready();
+    expect(await actual()).toMatchObject({ actual: 7000, linked: 2 });
+
+    const preview = await call("post", "/sync/removal/preview", { account: null }, 200);
+    expect(preview).toEqual({
+      transactions: 4,
+      linked: 1,
+      withdrawals: 1,
+      months: ["2026-12"],
+      rules: 2,
+      accounts: [],
+      disconnects: true,
+    });
+    // A preview changes nothing.
+    expect(await rows()).toHaveLength(csvRows.length + 4);
+
+    const result = await call("post", "/sync/removal", { account: null }, 200);
+    expect(result.removed).toEqual(preview);
+    expect(result.view).toMatchObject({ status: null, accounts: [] });
+
+    const after = await rows();
+    // Linking a Rocket Money row changed it, so compare everything but its links.
+    const plain = (r: Record<string, unknown>) => ({ ...r, expense_id: null });
+    expect(after.map(plain)).toEqual(csvRows.map(plain));
+    expect(await actual()).toMatchObject({ actual: 2000, linked: 1 });
+    for (const table of ["sync_connection", "synced_account", "synced_transaction"]) {
+      expect(await count(table)).toBe(0);
+    }
+    const file = await call("get", "/export");
+    expect(file.rules.map((r: { value: string }) => r.value).sort()).toEqual([
+      "market",
+      "shopping",
+    ]);
+
+    // Connecting again starts afresh: the Rocket Money rows match again, nothing doubles.
+    const { view } = await connect();
+    for (const synced of view.accounts) {
+      await call("patch", `/sync/accounts/${synced.id}`, { match: synced.suggestion });
+    }
+    later(10);
+    expect((await sync()).view.summary).toMatchObject({ added: 4, matched: 3 });
+    expect(await rows()).toHaveLength(csvRows.length + 4);
+  });
+
+  it("removes one bank account's transactions while disconnected, and the account if left empty", async () => {
+    feed.accounts = [
+      card([tx("2026-12-05", 450, "COFFEE"), tx("2026-12-10", 2000, "MARKET")]),
+      {
+        ...card([tx("2026-12-01", 40_000, "Rent")]),
+        externalId: "ACT-checking",
+        name: "Bank Checking 2222",
+      },
+    ];
+    const { view } = await connect();
+    for (const synced of view.accounts) {
+      await call("patch", `/sync/accounts/${synced.id}`, { match: "new" });
+    }
+    later(10);
+    await sync();
+    await call("delete", "/sync/connect");
+
+    const cardId = accountId((await call("get", "/sync")) as SyncView);
+    const preview = await call("post", "/sync/removal/preview", { account: cardId }, 200);
+    expect(preview).toMatchObject({
+      transactions: 2,
+      accounts: ["Bank Card 1111 ••1111"],
+      disconnects: false,
+    });
+    const result = await call("post", "/sync/removal", { account: cardId }, 200);
+    expect(result.view.accounts.map((a: { name: string }) => a.name)).toEqual([
+      "Bank Checking 2222",
+    ]);
+    expect((await call("get", "/accounts")).map((a: { number: string }) => a.number)).toEqual([
+      "2222",
+    ]);
+    expect((await rows()).map((r) => r.description)).toEqual(["Rent"]);
+
+    // A Rocket Money export now fills the gap instead of skipping it as already synced.
+    const csv = await call("post", "/statements", upload(CSV.slice(0, 4)));
+    expect(csv).toMatchObject({ added: 4, alreadySynced: 0 });
+  });
+
+  it("says so for a bank account that isn't listed", async () => {
+    await call("post", "/sync/removal/preview", { account: 999 }, 404);
+    await call("post", "/sync/removal", { account: 999 }, 404);
+  });
+});

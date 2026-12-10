@@ -130,6 +130,15 @@ export class MikroOrmLedgerRepository extends LedgerRepository {
     );
   }
 
+  async syncRecords(accounts: SyncedAccount[]): Promise<SyncedTransaction[]> {
+    if (accounts.length === 0) return [];
+    return this.em.find(
+      SyncedTransaction,
+      { syncedAccount: { $in: accounts } },
+      { populate: ["transaction", "transaction.account"] as never },
+    );
+  }
+
   inAccount(account: Account, from: string, to: string): Promise<BankTransaction[]> {
     return this.em.find(
       BankTransaction,
@@ -151,7 +160,16 @@ export class MikroOrmLedgerRepository extends LedgerRepository {
     this.em.persist(entity);
   }
 
-  remove(entity: BankTransaction | CashEntry | SyncConnection): void {
+  remove(
+    entity:
+      | Account
+      | BankTransaction
+      | CashEntry
+      | LinkRule
+      | SyncConnection
+      | SyncedAccount
+      | SyncedTransaction,
+  ): void {
     this.em.remove(entity);
   }
 
