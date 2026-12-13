@@ -39,10 +39,19 @@ export class StoreRegistry {
   cash(period: string): CashStore {
     let store = this.wallets.get(period);
     if (!store) {
-      store = new CashStore(period, this.api);
+      store = new CashStore(period, this.api, (periods) => this.cashSaved(period, periods));
       this.wallets.set(period, store);
     }
     return store;
+  }
+
+  /** Rereads the months a cash change touched, wherever they are on screen. */
+  private cashSaved(from: string, periods: string[]): void {
+    for (const period of periods) {
+      void this.budgets.get(period)?.load();
+      if (period !== from) void this.wallets.get(period)?.load();
+    }
+    void this.dashboard.reload();
   }
 
   async settled(): Promise<void> {

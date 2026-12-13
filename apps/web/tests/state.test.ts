@@ -104,6 +104,14 @@ describe("commands", () => {
     ["rename expense", new edits.RenameCommand(P, "expenses", rent, "New")],
     ["move", new edits.MoveCommand(P, "expenses", rent, 4)],
     ["rate", new edits.ChangeRateCommand(P, 200_000, 180_000)],
+    [
+      "edit several fields",
+      new edits.EditLineCommand(P, "expenses", rent, {
+        name: "Lodging",
+        currency: "MXN",
+        assigned: 7,
+      }),
+    ],
   ])("%s executes and undoes", async (kind, command) => {
     const api = new FakeApi();
     const changed = await command.execute(api);
@@ -111,6 +119,22 @@ describe("commands", () => {
     if (kind !== "move") expect(command.preview(month)).toEqual(changed);
     expect(await command.undo(api)).toEqual(month);
     expect(command.previewUndo(command.preview(month))).toEqual(month);
+  });
+});
+
+describe("EditLineCommand", () => {
+  it("sends every field in one request, and takes them all back in one undo", async () => {
+    const { api, store, rent } = await setup();
+    await store.run(
+      new edits.EditLineCommand(P, "expenses", rent(), { name: "Lodging", actual: 7 }),
+    );
+    expect(rent()).toMatchObject({ name: "Lodging", actual: 7 });
+    await store.undo();
+    expect(rent()).toMatchObject({ name: "Rent", actual: 5 });
+    expect(api.log).toEqual([
+      ["expenses", 3, { name: "Lodging", actual: 7 }],
+      ["expenses", 3, { name: "Rent", actual: 5 }],
+    ]);
   });
 });
 
@@ -458,5 +482,29 @@ describe("CashStore", () => {
     await store.update(4, { date: "2027-01-02" });
     expect(store.snapshot().view?.period).toBe(P);
     expect(api.cash).toHaveBeenCalledTimes(2);
+  });
+  it("has the budget of each month it touched read again, so lines show the cash", async () => {
+    const { api } = setup();
+    api.month = vi.fn(async (period: string) => ({ ...sample(), period }));
+    api.summary = vi.fn(async () => []);
+    api.updateCash = vi.fn(async () => cashView("2027-01"));
+    const stores = new StoreRegistry(api);
+    const december = stores.budget(P);
+    const january = stores.budget("2027-01");
+    await stores.dashboard.load(P);
+    await stores.cash(P).load();
+    await stores.cash(P).update(4, { date: "2027-01-02" });
+    await stores.settled();
+    expect(
+      vi
+        .mocked(api.month)
+        .mock.calls.map(([period]) => period)
+        .sort(),
+    ).toEqual(["2026-12", "2027-01"]);
+    expect(december.snapshot().month?.period).toBe(P);
+    expect(january.snapshot().month?.period).toBe("2027-01");
+    expect(api.summary).toHaveBeenCalledTimes(2);
+    // A month nobody opened is left for when it is shown.
+    expect(stores.budget("2027-02").snapshot().status).toBe("loading");
   });
 });
