@@ -4,6 +4,8 @@ import { Observable } from "./observable";
 interface PreferenceState {
   currency: Currency;
   theme: "dark" | "light";
+  /** The currency cash is usually paid in, for the next entry. */
+  cashCurrency: Currency;
 }
 
 /** Per-browser display choices. Budget data is never kept here. */
@@ -17,6 +19,10 @@ export class Preferences extends Observable<PreferenceState> {
 
   showIn(currency: Currency): void {
     this.save({ currency });
+  }
+
+  payCashIn(cashCurrency: Currency): void {
+    if (cashCurrency !== this.snapshot().cashCurrency) this.save({ cashCurrency });
   }
 
   toggleTheme(): void {
@@ -48,6 +54,7 @@ export class Preferences extends Observable<PreferenceState> {
     return {
       currency: saved.currency === "MXN" ? "MXN" : "USD",
       theme: saved.theme ?? (dark ? "dark" : "light"),
+      cashCurrency: saved.cashCurrency === "USD" ? "USD" : "MXN",
     };
   }
 }

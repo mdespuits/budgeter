@@ -8,6 +8,7 @@ import {
   Moon,
   ReceiptText,
   Plane,
+  Plus,
   Sun,
   WalletCards,
 } from "lucide-react";
@@ -16,6 +17,7 @@ import { NavLink, Outlet, useParams, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { useApp, useObservable } from "@/lib/app-context";
 import { Brand } from "./brand";
+import { QuickCash, QuickCashButton, useOpenQuickCash } from "./quick-cash";
 import { Segmented } from "./segmented";
 
 interface Destination {
@@ -65,6 +67,7 @@ export function Shell() {
             </NavLink>
           ))}
         </nav>
+        <AddCashButton />
         <div className="mt-auto grid gap-4 px-2">
           <div className="grid gap-2">
             <span className="text-xs text-muted-foreground">Show totals in</span>
@@ -118,7 +121,18 @@ export function Shell() {
           </NavLink>
         ))}
       </nav>
+      <QuickCashButton />
+      <QuickCash />
     </div>
+  );
+}
+
+function AddCashButton() {
+  const open = useOpenQuickCash();
+  return (
+    <Button onClick={open} className="mx-2 justify-start">
+      <Plus /> Add cash
+    </Button>
   );
 }
 

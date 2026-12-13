@@ -25,9 +25,14 @@ export class CashStore extends Observable<CashState> {
   private waiting: Change[] = [];
   private queue: Promise<unknown> = Promise.resolve();
 
+  /**
+   * `saved` hears the months a saved change touched: cash spent in a line
+   * changes that month's budget too.
+   */
   constructor(
     readonly period: string,
     private readonly api: ApiClient,
+    private readonly saved: (periods: string[]) => void = () => {},
   ) {
     super({ status: "loading", view: null, saving: false, error: null });
   }
@@ -109,6 +114,7 @@ export class CashStore extends Observable<CashState> {
         const answer = await change.run();
         // An entry moved to another month answers with that month; this page stays put.
         this.server = answer.period === this.period ? answer : await this.api.cash(this.period);
+        this.saved([...new Set([this.period, answer.period])]);
         return true;
       } catch (error) {
         this.publish({ error: this.message(error) });

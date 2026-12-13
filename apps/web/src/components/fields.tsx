@@ -53,11 +53,25 @@ export function readName(typed: string): string {
   return name;
 }
 
-/** Amounts below zero are red and keep their minus sign. */
-export function Amount({ minor, currency }: { minor: number; currency: Currency }) {
+/** Amounts below zero are red and keep their minus sign. `short` drops ".00" from whole amounts. */
+export function Amount({
+  minor,
+  currency,
+  short = false,
+}: {
+  minor: number;
+  currency: Currency;
+  short?: boolean;
+}) {
   return (
     <span className={`tabular-nums ${minor < 0 ? "font-medium text-destructive" : ""}`}>
-      {Money.of(minor, currency).format()}
+      {short ? shortAmount(minor, currency) : Money.of(minor, currency).format()}
     </span>
   );
+}
+
+/** "MX$4,200" for whole amounts, "MX$4,200.50" otherwise. For tight rows only. */
+export function shortAmount(minor: number, currency: Currency): string {
+  const text = Money.of(minor, currency).format();
+  return minor % 100 === 0 ? text.slice(0, -3) : text;
 }

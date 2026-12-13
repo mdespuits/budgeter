@@ -1,13 +1,12 @@
 import { ExchangeRate, type MonthView, Period } from "@budget/core";
-import { CopyPlus, Info, Trash2, Undo2 } from "lucide-react";
-import { useEffect } from "react";
+import { CopyPlus, Plus, Trash2, Undo2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { AddLine } from "@/components/add-line";
-import { CategoryCard } from "@/components/category-card";
+import { CategorySection, type EditTarget, IncomeSection } from "@/components/budget-rows";
 import { Confirm } from "@/components/confirm";
 import { EditableText } from "@/components/editable-text";
 import { ErrorBanner } from "@/components/error-banner";
-import { IncomeCard } from "@/components/income-card";
+import { LineEditor } from "@/components/line-editor";
 import { MonthNav } from "@/components/month-nav";
 import { MonthTiles } from "@/components/month-tiles";
 import { PageHeader } from "@/components/page-header";
@@ -16,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { useApp, useObservable } from "@/lib/app-context";
 import type { BudgetStore } from "@/state/budget-store";
 import { ChangeRateCommand } from "@/state/commands/edit-commands";
-import { AddCategoryCommand, CopyFromCommand } from "@/state/commands/structure-commands";
+import { CopyFromCommand } from "@/state/commands/structure-commands";
 
 export function BudgetPage() {
   const { period = "" } = useParams();
@@ -76,6 +75,7 @@ function Editor({
   const navigate = useNavigate();
   const next = period.next();
   const empty = month.incomes.length === 0 && month.categories.length === 0;
+  const [editing, setEditing] = useState<EditTarget | null>(null);
 
   const copyToNext = async () => {
     const target = stores.budget(next.toString());
@@ -87,23 +87,34 @@ function Editor({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="mr-auto flex items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-4 text-sm">
-          <span className="text-muted-foreground">1 USD =</span>
+        <div className="mr-auto flex items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-3 text-sm">
+          <span className="text-muted-foreground">$1 =</span>
           <EditableText
             numeric
             label="Exchange rate, pesos per dollar"
-            className="w-24 [&_input]:h-8 [&_input]:rounded-full"
+            className="w-20 [&_input]:h-8 [&_input]:rounded-full"
             text={ExchangeRate.ofScaled(month.rate).format()}
             parse={(typed) => ExchangeRate.parse(typed).scaled}
             onSave={(rate) => store.run(new ChangeRateCommand(month.period, month.rate, rate))}
           />
           <span className="text-muted-foreground">MXN</span>
         </div>
-        <Button variant="outline" size="sm" disabled={!canUndo} onClick={() => store.undo()}>
-          <Undo2 /> Undo edit
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label="Undo edit"
+          disabled={!canUndo}
+          onClick={() => store.undo()}
+        >
+          <Undo2 /> <span className="hidden sm:inline">Undo</span>
         </Button>
-        <Button variant="outline" size="sm" onClick={copyToNext}>
-          <CopyPlus /> Copy to {next.label("short")}
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={`Copy to ${next.label()}`}
+          onClick={copyToNext}
+        >
+          <CopyPlus /> <span className="hidden sm:inline">Copy to {next.label("short")}</span>
         </Button>
         <Confirm
           title={`Delete ${period.label()}?`}
@@ -117,25 +128,23 @@ function Editor({
       </div>
       <MonthTiles totals={month.totals} currency={currency} />
       {empty && <StartMonth period={period} store={store} exists />}
-      <IncomeCard month={month} store={store} />
-      <p className="flex items-start gap-2 text-sm text-muted-foreground">
-        <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-        Each expense is in its own currency. Changing it keeps the number as typed, without
-        converting it.
-      </p>
+      <IncomeSection month={month} onEdit={setEditing} />
       {month.categories.map((category) => (
-        <CategoryCard
+        <CategorySection
           key={category.id}
-          month={month}
           category={category}
           currency={currency}
-          store={store}
+          onEdit={setEditing}
         />
       ))}
-      <AddLine
-        what="category"
-        onAdd={({ name }) => store.run(new AddCategoryCommand(month.period, name))}
-      />
+      <Button
+        variant="outline"
+        className="justify-self-start"
+        onClick={() => setEditing({ kind: "new-category" })}
+      >
+        <Plus /> Add category
+      </Button>
+      <LineEditor target={editing} month={month} store={store} onClose={() => setEditing(null)} />
     </>
   );
 }

@@ -129,3 +129,14 @@ export class ChangeRateCommand extends ReversibleCommand {
     return { ...month, rate: this.before };
   }
 }
+
+/** Several fields of one line in one request, and one step of undo. */
+export class EditLineCommand extends LineCommand {
+  constructor(period: string, kind: LineKind, line: AnyLine, after: Patch) {
+    const fields = Object.keys(after) as (keyof Patch)[];
+    const before = Object.fromEntries(
+      fields.map((field) => [field, (line as unknown as Patch)[field]]),
+    ) as Patch;
+    super(period, kind, line.id, before, after);
+  }
+}

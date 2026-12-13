@@ -10,12 +10,19 @@ interface DashboardState {
 /** Totals for the twelve months ending with the one shown. */
 export class DashboardStore extends Observable<DashboardState> {
   private latest = 0;
+  private shown: string | null = null;
 
   constructor(private readonly api: ApiClient) {
     super({ months: [], error: null });
   }
 
+  /** Reads the months shown last again, after a change elsewhere. */
+  reload(): Promise<void> {
+    return this.shown ? this.load(this.shown) : Promise.resolve();
+  }
+
   async load(period: string): Promise<void> {
+    this.shown = period;
     const request = ++this.latest;
     try {
       const from = Period.parse(period).shift(-11).toString();
