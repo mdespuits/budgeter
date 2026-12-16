@@ -9,6 +9,7 @@ import { ChevronRight, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { SpendProgress } from "@/lib/spend-progress";
 import { Amount, shortAmount } from "./fields";
+import { AvailablePill } from "./available-pill";
 import { SpendBar } from "./spend-bar";
 
 /** What the budget page is editing in its sheet. */
@@ -20,6 +21,10 @@ export type EditTarget =
   | { kind: "category"; category: CategoryView }
   | { kind: "new-category" };
 
+/** Name, assigned, spent and available: the columns EveryDollar and YNAB share. */
+const COLUMNS =
+  "grid-cols-[minmax(0,1fr)_auto_1rem] sm:grid-cols-[minmax(0,1fr)_6.5rem_6.5rem_8rem_1rem]";
+
 /** A category as YNAB and EveryDollar show it: a header, then one tappable row per expense. */
 export function CategorySection({
   category,
@@ -30,27 +35,36 @@ export function CategorySection({
   currency: Currency;
   onEdit: (target: EditTarget) => void;
 }) {
-  const progress = SpendProgress.of(category.totals, currency);
-  const left = category.totals.available[currency];
+  const { totals } = category;
+  const progress = SpendProgress.of(totals, currency);
   return (
-    <section aria-label={category.name} className="overflow-hidden rounded-2xl border bg-card">
+    <section aria-label={category.name} className="overflow-hidden rounded-xl border bg-card">
       <button
         type="button"
         onClick={() => onEdit({ kind: "category", category })}
         aria-label={`Edit category ${category.name}`}
-        className="grid w-full gap-2 bg-muted/50 px-4 py-3 text-left hover:bg-muted"
+        className={`grid w-full items-center gap-x-3 gap-y-2 border-b bg-muted/40 px-4 py-3 text-left transition-colors hover:bg-muted ${COLUMNS}`}
       >
-        <span className="flex items-baseline gap-3">
-          <span className="mr-auto min-w-0 truncate font-display font-semibold">
-            {category.name}
-          </span>
-          <span className="shrink-0 text-sm">
-            <Amount short minor={left} currency={currency} />{" "}
-            <span className="text-muted-foreground">{left < 0 ? "over" : "left"}</span>
-          </span>
+        <span className="min-w-0 truncate font-semibold">{category.name}</span>
+        <span className="hidden text-right text-sm tabular-nums sm:block">
+          <span className="sr-only">Assigned </span>
+          {format(totals.assigned[currency], currency)}
         </span>
-        <SpendBar progress={progress} />
+        <span className="hidden text-right text-sm text-muted-foreground tabular-nums sm:block">
+          <span className="sr-only">Spent </span>
+          {format(totals.actual[currency], currency)}
+        </span>
+        <span className="justify-self-end">
+          <span className="sr-only">Available </span>
+          <AvailablePill
+            minor={totals.available[currency]}
+            currency={currency}
+            status={progress.status}
+          />
+        </span>
+        <span aria-hidden />
       </button>
+      <ColumnLabels labels={["Assigned", "Spent", "Available"]} />
       <ul className="divide-y">
         {category.expenses.map((expense) => (
           <li key={expense.id}>
@@ -60,6 +74,24 @@ export function CategorySection({
       </ul>
       <AddRow label="Add expense" onClick={() => onEdit({ kind: "new-expense", category })} />
     </section>
+  );
+}
+
+/** Headings over the figure columns, from `sm` up. Screen readers get words in each row instead. */
+function ColumnLabels({ labels }: { labels: string[] }) {
+  return (
+    <div
+      aria-hidden
+      className={`hidden gap-x-3 px-4 pt-2 text-xs text-muted-foreground sm:grid ${COLUMNS}`}
+    >
+      <span />
+      {labels.map((label) => (
+        <span key={label} className="text-right">
+          {label}
+        </span>
+      ))}
+      <span />
+    </div>
   );
 }
 
@@ -73,21 +105,32 @@ function ExpenseRow({ expense, onOpen }: { expense: ExpenseView; onOpen: () => v
   return (
     <Row onClick={onOpen} label={`Edit ${expense.name}`}>
       <span className="grid min-w-0 gap-0.5">
-        <span className="truncate font-medium">{expense.name}</span>
+        <span className="truncate">{expense.name}</span>
         <span className="truncate text-xs text-muted-foreground">
-          {format(expense.actual, own)} of {format(expense.assigned, own)}
-          {sources.length > 0 && ` · ${sources.join(", ")}`}
+          <span className="sm:hidden">
+            {format(expense.actual, own)} of {format(expense.assigned, own)}
+          </span>
+          {sources.length > 0 && (
+            <>
+              <span className="sm:hidden"> · </span>
+              {sources.join(", ")}
+            </>
+          )}
         </span>
       </span>
-      <span className="grid justify-items-end gap-0.5 text-right">
-        <span className="font-medium">
-          <Amount short minor={expense.available} currency={own} />
-        </span>
-        <span className="text-xs text-muted-foreground">
-          {expense.available < 0 ? "over" : "left"}
-        </span>
+      <span className="hidden text-right tabular-nums sm:block">
+        <span className="sr-only">Assigned </span>
+        {format(expense.assigned, own)}
       </span>
-      <span className="col-span-2">
+      <span className="hidden text-right text-muted-foreground tabular-nums sm:block">
+        <span className="sr-only">Spent </span>
+        {format(expense.actual, own)}
+      </span>
+      <span className="justify-self-end">
+        <span className="sr-only">Available </span>
+        <AvailablePill minor={expense.available} currency={own} status={progress.status} />
+      </span>
+      <span className="col-span-2 sm:col-span-4">
         <SpendBar progress={progress} />
       </span>
     </Row>
@@ -103,10 +146,10 @@ export function IncomeSection({
   onEdit: (target: EditTarget) => void;
 }) {
   return (
-    <section aria-label="Income" className="overflow-hidden rounded-2xl border bg-card">
-      <div className="flex items-baseline gap-3 bg-muted/50 px-4 py-3">
-        <h2 className="mr-auto font-display font-semibold">Income</h2>
-        <span className="text-sm">
+    <section aria-label="Income" className="overflow-hidden rounded-xl border bg-card">
+      <div className="flex items-baseline gap-3 border-b bg-muted/40 px-4 py-3">
+        <h2 className="mr-auto font-semibold">Income</h2>
+        <span className="text-sm tabular-nums">
           <Amount short minor={month.totals.income.USD} currency="USD" />{" "}
           <span className="text-muted-foreground">expected</span>
         </span>
@@ -114,16 +157,20 @@ export function IncomeSection({
       <ul className="divide-y">
         {month.incomes.map((income) => (
           <li key={income.id}>
-            <Row onClick={() => onEdit({ kind: "income", income })} label={`Edit ${income.name}`}>
+            <Row
+              onClick={() => onEdit({ kind: "income", income })}
+              label={`Edit ${income.name}`}
+              columns="grid-cols-[minmax(0,1fr)_auto_1rem]"
+            >
               <span className="grid min-w-0 gap-0.5">
-                <span className="truncate font-medium">{income.name}</span>
+                <span className="truncate">{income.name}</span>
                 {income.linked > 0 && (
                   <span className="truncate text-xs text-muted-foreground">
                     {format(income.received, "USD")} received
                   </span>
                 )}
               </span>
-              <span className="font-medium">
+              <span className="tabular-nums">
                 <Amount short minor={income.expected} currency="USD" />
               </span>
             </Row>
@@ -138,10 +185,12 @@ export function IncomeSection({
 function Row({
   onClick,
   label,
+  columns = COLUMNS,
   children,
 }: {
   onClick: () => void;
   label: string;
+  columns?: string;
   children: ReactNode;
 }) {
   return (
@@ -149,12 +198,12 @@ function Row({
       type="button"
       onClick={onClick}
       title={label}
-      className="group grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-2 px-4 py-3 text-left hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none"
+      className={`group grid w-full items-center gap-x-3 gap-y-2 px-4 py-3 text-left transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none ${columns}`}
     >
       {children}
       <ChevronRight
         aria-hidden
-        className="col-start-3 row-start-1 size-4 text-muted-foreground group-hover:text-foreground"
+        className="col-start-[-2] row-start-1 size-4 text-muted-foreground group-hover:text-foreground"
       />
     </button>
   );
@@ -165,7 +214,7 @@ function AddRow({ label, onClick }: { label: string; onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-2 border-t px-4 py-3 text-sm font-medium text-primary hover:bg-accent/60"
+      className="flex w-full items-center gap-2 border-t px-4 py-3 text-sm font-medium text-primary transition-colors hover:bg-accent/60"
     >
       <Plus className="size-4" aria-hidden /> {label}
     </button>

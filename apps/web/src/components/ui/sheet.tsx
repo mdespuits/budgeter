@@ -32,7 +32,7 @@ export function Sheet({
         <Dialog.Content
           onOpenAutoFocus={onOpenAutoFocus}
           {...(!description && { "aria-describedby": undefined })}
-          className="fixed inset-0 z-50 flex flex-col bg-background data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom-8 data-[state=open]:fade-in-0 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-h-[min(44rem,calc(100dvh-4rem))] sm:w-full sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:shadow-xl"
+          className="fixed inset-0 z-50 flex flex-col bg-background data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom-8 data-[state=open]:fade-in-0 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-h-[min(44rem,calc(100dvh-4rem))] sm:w-full sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:border sm:shadow-xl"
         >
           <header className="flex h-14 shrink-0 items-center gap-2 border-b px-2 pt-[env(safe-area-inset-top)] sm:pt-0">
             <Dialog.Close asChild>
@@ -105,7 +105,7 @@ export function AmountInput({
   label?: string;
 }) {
   return (
-    <div className="flex h-16 items-center gap-2 rounded-2xl border bg-card px-4 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
+    <div className="flex h-16 items-center gap-2 rounded-xl border bg-card px-4 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
       <span className="text-sm font-medium text-muted-foreground">
         {currency === "USD" ? "US$" : "MX$"}
       </span>

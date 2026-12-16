@@ -6,14 +6,15 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Every color in components comes from these variables. Bright blue for actions and
- * money spent, orange as the second color, a solid tone for each icon tile and a pale
- * tint for callouts. Chart colors were validated for color-blind separation against
- * the card surface in each theme: recheck them if they change.
+ * Every color in components comes from these variables. Blue is the one accent: actions,
+ * the current place and money spent. Green, amber and red mean money status and nothing
+ * else. Orange appears only in the chart. Chart colors were validated for color-blind
+ * separation against the card surface in each theme: recheck them if they change.
+ * The rules behind this are in /.interface-design/system.md.
  */
 :root {
   color-scheme: light;
-  --radius: 0.75rem;
+  --radius: 0.5rem;
   --background: oklch(0.97 0.008 255);
   --foreground: oklch(0.22 0.03 260);
   --card: oklch(1 0 0);
@@ -32,20 +33,8 @@
   --border: oklch(0.92 0.01 255);
   --input: oklch(0.88 0.015 255);
   --ring: oklch(0.62 0.19 258);
-  --brand: oklch(0.6 0.2 258);
   --good: oklch(0.52 0.15 150);
   --warning: oklch(0.55 0.15 55);
-  --tone-blue: oklch(0.6 0.2 258);
-  --tone-orange: oklch(0.65 0.19 45);
-  --tone-green: oklch(0.6 0.16 150);
-  --tone-yellow: oklch(0.85 0.16 88);
-  --tone-red: oklch(0.63 0.21 20);
-  --tone-teal: oklch(0.6 0.11 205);
-  --tone-ink: oklch(0.25 0.05 70);
-  --tint-blue: oklch(0.94 0.04 255);
-  --tint-orange: oklch(0.94 0.05 55);
-  --tint-green: oklch(0.94 0.06 155);
-  --tint-yellow: oklch(0.96 0.08 95);
   --chart-spent: #2563eb;
   --chart-budget: #e8711c;
 }
@@ -54,7 +43,7 @@
   color-scheme: dark;
   --background: oklch(0.17 0.02 260);
   --foreground: oklch(0.95 0.01 255);
-  --card: #1b2130;
+  --card: oklch(0.235 0.022 262);
   --card-foreground: oklch(0.95 0.01 255);
   --popover: oklch(0.25 0.02 260);
   --popover-foreground: oklch(0.95 0.01 255);
@@ -70,20 +59,8 @@
   --border: oklch(0.3 0.02 260);
   --input: oklch(0.36 0.02 260);
   --ring: oklch(0.7 0.17 258);
-  --brand: oklch(0.68 0.18 258);
   --good: oklch(0.8 0.17 150);
   --warning: oklch(0.84 0.14 75);
-  --tone-blue: oklch(0.62 0.19 258);
-  --tone-orange: oklch(0.65 0.18 45);
-  --tone-green: oklch(0.6 0.15 150);
-  --tone-yellow: oklch(0.85 0.15 88);
-  --tone-red: oklch(0.64 0.2 20);
-  --tone-teal: oklch(0.6 0.11 205);
-  --tone-ink: oklch(0.25 0.05 70);
-  --tint-blue: oklch(0.3 0.06 258);
-  --tint-orange: oklch(0.32 0.06 55);
-  --tint-green: oklch(0.31 0.06 155);
-  --tint-yellow: oklch(0.33 0.06 95);
   --chart-spent: #4a86f0;
   --chart-budget: #e07320;
 }
@@ -114,20 +91,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-brand: var(--brand);
   --color-good: var(--good);
   --color-warning: var(--warning);
-  --color-tone-blue: var(--tone-blue);
-  --color-tone-orange: var(--tone-orange);
-  --color-tone-green: var(--tone-green);
-  --color-tone-yellow: var(--tone-yellow);
-  --color-tone-red: var(--tone-red);
-  --color-tone-teal: var(--tone-teal);
-  --color-tone-ink: var(--tone-ink);
-  --color-tint-blue: var(--tint-blue);
-  --color-tint-orange: var(--tint-orange);
-  --color-tint-green: var(--tint-green);
-  --color-tint-yellow: var(--tint-yellow);
   --color-chart-spent: var(--chart-spent);
   --color-chart-budget: var(--chart-budget);
 }

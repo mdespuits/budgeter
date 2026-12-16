@@ -19,13 +19,13 @@ export function DataPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Data" title="Your data" />
+      <PageHeader title="Your data" />
       <BankSync />
       <StatementImport />
       {error && <ErrorBanner text={error} onDismiss={() => transfer.dismissError()} />}
       <Card className="gap-4 py-5">
         <CardHeader className="px-5">
-          <CardHeading icon={Download} tone="blue" title="Export" />
+          <CardHeading icon={Download} title="Export" />
         </CardHeader>
         <CardContent className="grid justify-items-start gap-3 px-5">
           <p className="text-sm text-muted-foreground">
@@ -38,7 +38,7 @@ export function DataPage() {
       </Card>
       <Card className="gap-4 py-5">
         <CardHeader className="px-5">
-          <CardHeading icon={Upload} tone="orange" title="Import" />
+          <CardHeading icon={Upload} title="Import" />
         </CardHeader>
         <CardContent className="grid justify-items-start gap-3 px-5">
           <p className="text-sm text-muted-foreground">

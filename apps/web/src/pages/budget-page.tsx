@@ -8,7 +8,7 @@ import { EditableText } from "@/components/editable-text";
 import { ErrorBanner } from "@/components/error-banner";
 import { LineEditor } from "@/components/line-editor";
 import { MonthNav } from "@/components/month-nav";
-import { MonthTiles } from "@/components/month-tiles";
+import { MonthSummary } from "@/components/month-summary";
 import { PageHeader } from "@/components/page-header";
 import { StartMonth } from "@/components/start-month";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,7 @@ function MonthBudget({ period }: { period: Period }) {
 
   return (
     <>
-      <PageHeader eyebrow="Budget" title={period.label()}>
+      <PageHeader title={period.label()}>
         <MonthNav period={period} to={(p) => `/budget/${p}`} />
       </PageHeader>
       {state.error && <ErrorBanner text={state.error} onDismiss={() => store.dismissError()} />}
@@ -86,13 +86,14 @@ function Editor({
 
   return (
     <>
+      <MonthSummary totals={month.totals} currency={currency} />
       <div className="flex flex-wrap items-center gap-2">
-        <div className="mr-auto flex items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-3 text-sm">
+        <div className="mr-auto flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">$1 =</span>
           <EditableText
             numeric
             label="Exchange rate, pesos per dollar"
-            className="w-20 [&_input]:h-8 [&_input]:rounded-full"
+            className="w-20 [&_input]:h-8"
             text={ExchangeRate.ofScaled(month.rate).format()}
             parse={(typed) => ExchangeRate.parse(typed).scaled}
             onSave={(rate) => store.run(new ChangeRateCommand(month.period, month.rate, rate))}
@@ -126,7 +127,6 @@ function Editor({
           </Button>
         </Confirm>
       </div>
-      <MonthTiles totals={month.totals} currency={currency} />
       {empty && <StartMonth period={period} store={store} exists />}
       <IncomeSection month={month} onEdit={setEditing} />
       {month.categories.map((category) => (

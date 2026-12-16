@@ -62,7 +62,7 @@ export function SpendingChart({
             contentStyle={{
               background: "var(--popover)",
               border: "1px solid var(--border)",
-              borderRadius: 12,
+              borderRadius: 8,
               fontSize: 13,
             }}
             itemStyle={{ color: "var(--popover-foreground)" }}
