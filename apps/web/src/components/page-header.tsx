@@ -1,21 +1,19 @@
 import type { ReactNode } from "react";
 
+/** The page's title, with its controls beside it. The nav already says which page this is. */
 export function PageHeader({
-  eyebrow,
   title,
   children,
 }: {
-  eyebrow: string;
+  /** Ignored. Kept until the bank-sync branch merges, which still passes it. */
+  eyebrow?: string;
   title: string;
   /** Controls shown beside the title. */
   children?: ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-      <div className="grid gap-2">
-        <p className="text-sm font-medium text-muted-foreground">{eyebrow}</p>
-        <h1>{title}</h1>
-      </div>
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <h1>{title}</h1>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </header>
   );

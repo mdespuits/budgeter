@@ -15,6 +15,7 @@ import { CashSheet } from "@/components/cash-sheet";
 import { ErrorBanner } from "@/components/error-banner";
 import { Amount } from "@/components/fields";
 import { MonthNav } from "@/components/month-nav";
+import { Headline } from "@/components/headline";
 import { PageHeader } from "@/components/page-header";
 import { useOpenQuickCash } from "@/components/quick-cash";
 import { Segmented } from "@/components/segmented";
@@ -37,7 +38,7 @@ export function CashPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Cash" title={period.label()}>
+      <PageHeader title={period.label()}>
         <MonthNav period={period} to={(p) => `/cash?period=${p}`} />
       </PageHeader>
       {error && <ErrorBanner text={error} onDismiss={() => store.dismissError()} />}
@@ -66,38 +67,22 @@ export function CashPage() {
 
 function Tiles({ view }: { view: CashView }) {
   const month = Period.parse(view.period).label("short");
-  const tiles = [
-    { label: "On hand now", amounts: view.onHand, dot: "bg-tone-green" },
-    { label: `Withdrawn in ${month}`, amounts: view.withdrawn, dot: "bg-tone-blue" },
-    { label: `Spent in ${month}`, amounts: view.spent, dot: "bg-tone-orange" },
-    { label: `Added in ${month}`, amounts: view.added, dot: "bg-tone-yellow" },
-  ];
-  return (
-    <section
-      aria-label="Cash totals"
-      className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border xl:grid-cols-4"
-    >
-      {tiles.map((tile) => (
-        <div key={tile.label} className="grid content-start gap-1 bg-card px-5 py-4">
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span className={`size-2 rounded-full ${tile.dot}`} aria-hidden />
-            {tile.label}
-          </span>
-          {held(tile.amounts).map(([currency, minor], index) => (
-            <span
-              key={currency}
-              className={
-                index === 0
-                  ? "font-display text-2xl leading-none font-semibold tracking-tight sm:text-3xl"
-                  : "font-display text-lg leading-tight font-semibold"
-              }
-            >
-              <Amount minor={minor} currency={currency} />
-            </span>
-          ))}
-        </div>
+  const amounts = (cash: CashAmounts) => (
+    <span className="flex flex-wrap gap-x-3">
+      {held(cash).map(([currency, minor]) => (
+        <Amount key={currency} minor={minor} currency={currency} />
       ))}
-    </section>
+    </span>
+  );
+  return (
+    <Headline
+      lead={{ label: "On hand now", value: amounts(view.onHand) }}
+      rest={[
+        { label: `Withdrawn in ${month}`, value: amounts(view.withdrawn) },
+        { label: `Spent in ${month}`, value: amounts(view.spent) },
+        { label: `Added in ${month}`, value: amounts(view.added) },
+      ]}
+    />
   );
 }
 
@@ -114,9 +99,9 @@ function Entries({ view }: { view: CashView }) {
   const [today] = useState(() => new Date());
   const needLine = view.entries.filter((e) => e.kind === "spent" && !e.expense).length;
   return (
-    <section aria-label="Cash entries" className="overflow-hidden rounded-2xl border bg-card">
-      <div className="flex items-baseline gap-3 bg-muted/50 px-4 py-3">
-        <h2 className="mr-auto font-display font-semibold">Cash entries</h2>
+    <section aria-label="Cash entries" className="overflow-hidden rounded-xl border bg-card">
+      <div className="flex items-baseline gap-3 border-b bg-muted/40 px-4 py-3">
+        <h2 className="mr-auto font-semibold">Cash entries</h2>
         {needLine > 0 && (
           <span className="text-sm text-muted-foreground">{needLine} need a line</span>
         )}
@@ -142,7 +127,7 @@ function Entries({ view }: { view: CashView }) {
                   ) : entry.expense ? (
                     <span className="truncate">{entry.expense.name}</span>
                   ) : (
-                    <span className="rounded-full bg-tint-orange px-2 font-medium text-foreground">
+                    <span className="rounded-md bg-warning/15 px-1.5 font-medium text-warning">
                       Needs a line
                     </span>
                   )}
@@ -164,9 +149,9 @@ function Entries({ view }: { view: CashView }) {
 
 function Withdrawals({ view, store }: { view: CashView; store: CashStore }) {
   return (
-    <section aria-label="ATM withdrawals" className="overflow-hidden rounded-2xl border bg-card">
-      <div className="bg-muted/50 px-4 py-3">
-        <h2 className="font-display font-semibold">ATM withdrawals</h2>
+    <section aria-label="ATM withdrawals" className="overflow-hidden rounded-xl border bg-card">
+      <div className="border-b bg-muted/40 px-4 py-3">
+        <h2 className="font-semibold">ATM withdrawals</h2>
       </div>
       <p className="px-4 py-3 text-sm text-muted-foreground">
         Choose <span className="font-medium text-foreground">Cash withdrawal</span> for a

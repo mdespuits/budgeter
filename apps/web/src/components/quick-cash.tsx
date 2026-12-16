@@ -41,7 +41,7 @@ export function QuickCashButton() {
       size="icon-lg"
       aria-label="Add cash"
       onClick={open}
-      className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 size-14 shadow-lg lg:hidden [&_svg:not([class*='size-'])]:size-6"
+      className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full shadow-lg lg:hidden [&_svg:not([class*='size-'])]:size-6"
     >
       <Plus />
     </Button>

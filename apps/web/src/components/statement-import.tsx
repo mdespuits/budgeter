@@ -17,7 +17,7 @@ export function StatementImport() {
   return (
     <Card className="gap-4 py-5">
       <CardHeader className="px-5">
-        <CardHeading icon={ReceiptText} tone="green" title="Import transactions" />
+        <CardHeading icon={ReceiptText} title="Import transactions" />
       </CardHeader>
       <CardContent className="grid justify-items-start gap-3 px-5">
         <p className="text-sm text-muted-foreground">
